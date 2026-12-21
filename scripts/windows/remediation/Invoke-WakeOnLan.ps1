@@ -88,7 +88,7 @@ function Get-SubnetBroadcast {
     return ConvertFrom-UInt32Ipv4 -Value $broadcastInt
 }
 
-function ConvertTo-MacBytes {
+function ConvertTo-MacByteArray {
     param([Parameter(Mandatory = $true)][string]$InputMac)
 
     $clean = ($InputMac.Trim() -replace '[:\-. ]', '').ToUpperInvariant()
@@ -104,7 +104,7 @@ function ConvertTo-MacBytes {
 }
 
 try {
-    $macBytes = ConvertTo-MacBytes -InputMac $MacAddress
+    $macBytes = ConvertTo-MacByteArray -InputMac $MacAddress
     $normalizedMac = (($macBytes | ForEach-Object { $_.ToString('x2') }) -join ':')
     $broadcastIp = Get-SubnetBroadcast -Cidr $TargetCidr
 
