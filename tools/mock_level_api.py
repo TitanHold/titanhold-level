@@ -261,8 +261,18 @@ def _build_seed_state() -> dict[str, Any]:
             {"id": "cf_002", "name": "Deployment Token", "reference": "cf_deployment_token", "admin_only": True},
         ],
         "custom_field_values": [
-            {"id": "cfv_001", "custom_field_id": "cf_001", "assigned_to_id": None, "value": "false"},
-            {"id": "cfv_002", "custom_field_id": "cf_001", "assigned_to_id": "dev_001", "value": "true"},
+            {
+                "custom_field_id": "cf_001",
+                "custom_field_name": "Maintenance Mode",
+                "assigned_to_id": None,
+                "value": "false",
+            },
+            {
+                "custom_field_id": "cf_001",
+                "custom_field_name": "Maintenance Mode",
+                "assigned_to_id": "dev_001",
+                "value": "true",
+            },
         ],
     }
 
@@ -310,9 +320,10 @@ class MockLevelState:
         trimmed = header_value.strip()
         if trimmed.lower().startswith("bearer "):
             return ("bearer", "invalid")
-        if hmac.compare_digest(trimmed, self.rw_key):
+        trimmed_bytes = trimmed.encode("utf-8", errors="surrogatepass")
+        if hmac.compare_digest(trimmed_bytes, self.rw_key.encode("utf-8")):
             return ("raw", "rw")
-        if hmac.compare_digest(trimmed, self.ro_key):
+        if hmac.compare_digest(trimmed_bytes, self.ro_key.encode("utf-8")):
             return ("raw", "ro")
         return ("raw", "invalid")
 
@@ -390,10 +401,29 @@ class MockLevelState:
         return {"data": page, "has_more": has_more}
 
 
+MAX_BODY_BYTES = 1 * 1024 * 1024
+
+
+def _sanitize_telemetry_path(path: str) -> str:
+    return re.sub(r"(/v2/automations/webhooks/)[^/]+", r"\1{token}", path)
+
+
+def _is_loopback_host_header(host_header: str | None) -> bool:
+    if not host_header:
+        return True
+    raw = host_header.strip().lower()
+    if raw.startswith("["):
+        host = raw.split("]", 1)[0] + "]"
+        return host == "[::1]"
+    host = raw.split(":", 1)[0]
+    return host in ("127.0.0.1", "localhost")
+
+
 def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
     class MockLevelHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "MockLevelAPI/1.0"
+        timeout = 15
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
@@ -410,32 +440,39 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
             self.send_response(status)
             if status != 204 and payload is not None:
                 self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Length", str(len(body)))
             self.send_header("Connection", "close")
             if extra_headers:
                 for k, v in extra_headers.items():
                     self.send_header(k, v)
             self.end_headers()
-            if body:
+            if body and status != 204:
                 self.wfile.write(body)
             self.close_connection = True
 
-        def _read_body(self) -> tuple[bytes, Any | None]:
+        def _read_body(self) -> tuple[int | None, bytes, Any | None]:
+            transfer_encoding = self.headers.get("Transfer-Encoding", "")
+            if transfer_encoding.strip().lower() == "chunked":
+                return (501, b"", None)
             raw_len = self.headers.get("Content-Length")
             if not raw_len:
-                return (b"", None)
+                return (None, b"", None)
             try:
                 length = int(raw_len)
             except ValueError:
-                return (b"", None)
-            if length <= 0:
-                return (b"", None)
+                return (400, b"", None)
+            if length < 0:
+                return (400, b"", None)
+            if length > MAX_BODY_BYTES:
+                return (413, b"", None)
+            if length == 0:
+                return (None, b"", None)
             raw = self.rfile.read(length)
             try:
                 parsed = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 parsed = None
-            return (raw, parsed)
+            return (None, raw, parsed)
 
         def _dispatch(self, method: str) -> None:
             parsed_url = urllib.parse.urlsplit(self.path)
@@ -444,12 +481,20 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
             expect_hdr = getattr(self, "_expect_header", None) or self.headers.get("Expect", "")
             self._expect_header = ""
 
-            raw_body, body_json = self._read_body()
+            if not _is_loopback_host_header(self.headers.get("Host")):
+                self._send_json(403, {"error": "Forbidden: non-loopback Host header"})
+                return
+
+            body_err, raw_body, body_json = self._read_body()
+            if body_err is not None:
+                self._send_json(body_err, {"error": f"Request body rejected (HTTP {body_err})"})
+                return
+
             auth_scheme, auth_role = state.classify_auth(self.headers.get("Authorization"))
 
             # Mock control routes
             if path.startswith("/_mock/"):
-                status, resp, extra = self._handle_control(method, path, body_json)
+                status, resp, extra = self._handle_control(method, path, body_json, len(raw_body))
                 self._send_json(status, resp, extra)
                 return
 
@@ -470,23 +515,31 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                 else:
                     status, resp = self._handle_v2(method, path, query, body_json, auth_scheme, auth_role)
 
+                safe_path = _sanitize_telemetry_path(path)
+                is_webhook_post = path.startswith("/v2/automations/webhooks/") and method == "POST"
                 state.record_request(
                     {
                         "method": method,
-                        "path": path,
+                        "path": safe_path,
                         "query": {k: v[0] if len(v) == 1 else v for k, v in query.items()},
                         "auth_scheme": auth_scheme,
                         "auth_role": auth_role,
                         "expect_header": expect_hdr,
                         "body_len": len(raw_body),
-                        "body_json": body_json,
+                        "body_json": None if is_webhook_post else body_json,
                         "status_code": status,
                     }
                 )
 
             self._send_json(status, resp, extra_headers)
 
-        def _handle_control(self, method: str, path: str, body_json: Any | None) -> tuple[int, Any | None, dict[str, str]]:
+        def _handle_control(
+            self, method: str, path: str, body_json: Any | None, raw_len: int
+        ) -> tuple[int, Any | None, dict[str, str]]:
+            if method == "POST":
+                ctype = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                if raw_len > 0 and ctype != "application/json":
+                    return (415, {"errors": ["Content-Type must be application/json"]}, {})
             if method == "GET" and path == "/_mock/health":
                 return (200, {"status": "ok"}, {})
             if method == "GET" and path == "/_mock/requests":
@@ -498,9 +551,23 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
             if method == "POST" and path == "/_mock/fault":
                 if not isinstance(body_json, dict):
                     return (400, {"errors": ["Expected JSON object"]}, {})
+                try:
+                    fault_entry: dict[str, Any] = {
+                        "status": int(body_json.get("status", 503)),
+                        "message": str(body_json.get("message", "Injected mock fault")),
+                    }
+                    if "retry_after" in body_json:
+                        fault_entry["retry_after"] = int(body_json["retry_after"])
+                    if "retry_after_http_date_offset_sec" in body_json:
+                        fault_entry["retry_after_http_date_offset_sec"] = int(
+                            body_json["retry_after_http_date_offset_sec"]
+                        )
+                except (TypeError, ValueError):
+                    return (400, {"errors": ["Invalid numeric fault field"]}, {})
                 with state.lock:
-                    state.faults.append(dict(body_json))
-                return (200, {"status": "queued", "fault_count": len(state.faults)}, {})
+                    state.faults.append(fault_entry)
+                    fault_count = len(state.faults)
+                return (200, {"status": "queued", "fault_count": fault_count}, {})
             if method == "GET" and path == "/_mock/sample-webhook":
                 sample_obj = {
                     "event": "alert_active",
@@ -899,8 +966,11 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                         existing["value"] = val_str
                         return (200, copy.deepcopy(existing))
                     entry = {
-                        "id": state.alloc_id("cfv"),
                         "custom_field_id": cfid,
+                        "custom_field_name": next(
+                            (c["name"] for c in state.data["custom_fields"] if c["id"] == cfid),
+                            cfid,
+                        ),
                         "assigned_to_id": assigned,
                         "value": val_str,
                     }
@@ -1008,10 +1078,15 @@ def run_self_test() -> int:
         assert _req(f"{base}/v2/alerts", headers=rw_hdr)[0] == 429
         assert _req(f"{base}/v2/alerts", headers=rw_hdr)[0] == 200
 
+        assert _req(f"{base}/_mock/fault", method="POST", body={"status": "not-an-int"})[0] == 400
+        assert _req(f"{base}/v2/devices", headers={"Host": "evil.example"})[0] == 403
+        assert _req(f"{base}/v2/devices", headers={"Authorization": "k\xe9y"})[0] == 401
+
         st, log_data = _req(f"{base}/_mock/requests")
         assert st == 200
         raw_log = json.dumps(log_data)
         assert DEFAULT_RW_KEY not in raw_log and DEFAULT_RO_KEY not in raw_log
+        assert "mock-open-hook" not in raw_log and "mock-auth-hook" not in raw_log
 
         st, sample = _req(f"{base}/_mock/sample-webhook")
         assert st == 200 and sample["signature_header"].startswith("sha256=")

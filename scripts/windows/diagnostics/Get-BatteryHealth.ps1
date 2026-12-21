@@ -107,12 +107,13 @@ try {
         'healthy'
     }
 
+    $chargePct = [int](($batteries | Measure-Object -Property EstimatedChargeRemaining -Minimum).Minimum)
     $report = [ordered]@{
         timestamp          = (Get-Date).ToUniversalTime().ToString('o')
         hostname           = $env:COMPUTERNAME
         battery_present    = $true
         battery_count      = $batteries.Count
-        charge_percent     = $batteries[0].EstimatedChargeRemaining
+        charge_percent     = $chargePct
         design_capacity    = $designMah
         full_charge_cap    = $fullMah
         health_percent     = $healthPct

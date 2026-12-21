@@ -155,7 +155,14 @@ function Invoke-WithLevelScriptLock {
 
     try {
         try {
-            $stream = [IO.File]::Open($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+            $stream = New-Object System.IO.FileStream (
+                $lockPath,
+                [IO.FileMode]::OpenOrCreate,
+                [IO.FileAccess]::ReadWrite,
+                [IO.FileShare]::None,
+                4096,
+                [IO.FileOptions]::DeleteOnClose
+            )
         }
         catch [IO.IOException] {
             return [pscustomobject]@{
@@ -186,8 +193,8 @@ function Invoke-WithLevelScriptLock {
     }
     finally {
         if ($null -ne $stream) {
+            # DeleteOnClose unlinks atomically when the kernel handle closes (no post-Dispose Remove-Item race).
             $stream.Dispose()
-            Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
         }
     }
 }

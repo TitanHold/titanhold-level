@@ -120,6 +120,17 @@ function Get-RetryAfterSecond {
     return $defaultSeconds
 }
 
+function Protect-LevelErrorText {
+    param([Parameter(Mandatory = $false)][AllowEmptyString()][string]$Text)
+
+    if ([string]::IsNullOrEmpty($Text)) {
+        return ''
+    }
+    $safe = $Text -replace '/automations/webhooks/[^/?#\s"'']+', '/automations/webhooks/{token}'
+    $safe = $safe -replace '(https?://)[^/@\s]+@', '$1***@'
+    return $safe
+}
+
 function Test-AllowedApiBaseUrl {
     param(
         [Parameter(Mandatory = $true)][string]$Url,
@@ -130,12 +141,22 @@ function Test-AllowedApiBaseUrl {
     if (-not [Uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$uri)) {
         return $false
     }
+    if (-not [string]::IsNullOrEmpty($uri.UserInfo) -or -not [string]::IsNullOrEmpty($uri.Query) -or -not [string]::IsNullOrEmpty($uri.Fragment)) {
+        return $false
+    }
     if ($uri.Scheme -eq 'https') {
         return $true
     }
     $loopbackEnabled = $AllowInsecureLoopback -or ($env:LEVEL_API_ALLOW_INSECURE_LOOPBACK -eq '1')
-    if ($uri.Scheme -eq 'http' -and $loopbackEnabled -and $uri.IsLoopback -and $uri.Host -in @('127.0.0.1', 'localhost', '::1', '[::1]')) {
-        return $true
+    if ($uri.Scheme -eq 'http' -and $loopbackEnabled -and $uri.IsLoopback) {
+        $dnsHost = $uri.DnsSafeHost
+        if ($dnsHost -ieq 'localhost') {
+            return $true
+        }
+        $parsedIp = $null
+        if ([System.Net.IPAddress]::TryParse($dnsHost, [ref]$parsedIp) -and [System.Net.IPAddress]::IsLoopback($parsedIp)) {
+            return $true
+        }
     }
     return $false
 }
@@ -172,7 +193,8 @@ function Connect-LevelApi {
 
     $normalizedUrl = $BaseUrl.Trim().TrimEnd('/')
     if (-not (Test-AllowedApiBaseUrl -Url $normalizedUrl -AllowInsecureLoopback ([bool]$AllowInsecureLoopback))) {
-        throw "Invalid BaseUrl '$BaseUrl'. Level.io API base URL must be a valid https:// URL (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
+        $safeBase = Protect-LevelErrorText -Text $BaseUrl
+        throw "Invalid BaseUrl '$safeBase'. Level.io API base URL must be a valid https:// URL without UserInfo/query/fragment (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
     }
 
     $resolvedKey = $ApiKey
@@ -254,8 +276,9 @@ function Invoke-LevelApiRequest {
         [switch]$AllowInsecureLoopback
     )
 
-    if ([string]::IsNullOrWhiteSpace($Path) -or $Path -match '(^|[\\/])\.\.([\\/]|$)' -or $Path.Contains('\') -or $Path.Contains('?') -or $Path.Contains('#')) {
-        throw "Invalid API path '$Path'. Path must not be empty or contain '..' segments, backslashes, '?', or '#'."
+    if ([string]::IsNullOrWhiteSpace($Path) -or $Path -match '(^|[\\/])\.\.([\\/]|$)' -or $Path -match '(?i)%2e%2e|%2f|%5c' -or $Path -match '[\x00-\x1F]' -or $Path.Contains('\') -or $Path.Contains('?') -or $Path.Contains('#')) {
+        $safeBadPath = Protect-LevelErrorText -Text $Path
+        throw "Invalid API path '$safeBadPath'. Path must not be empty or contain '..' segments, encoded path separators, control characters, backslashes, '?', or '#'."
     }
 
     $resolvedBaseUrl = if ($Unauthenticated) {
@@ -273,7 +296,8 @@ function Invoke-LevelApiRequest {
         }
         $normalizedUrl = $candidateUrl.Trim().TrimEnd('/')
         if (-not (Test-AllowedApiBaseUrl -Url $normalizedUrl -AllowInsecureLoopback ([bool]$AllowInsecureLoopback))) {
-            throw "Invalid BaseUrl '$candidateUrl'. Level.io API base URL must be a valid https:// URL (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
+            $safeCandidate = Protect-LevelErrorText -Text $candidateUrl
+            throw "Invalid BaseUrl '$safeCandidate'. Level.io API base URL must be a valid https:// URL without UserInfo/query/fragment (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
         }
         if ($PSVersionTable.PSEdition -eq 'Desktop') {
             [System.Net.ServicePointManager]::SecurityProtocol =
@@ -285,7 +309,17 @@ function Invoke-LevelApiRequest {
         if ($null -eq $script:LevelApiSession) {
             throw 'Not connected. Call Connect-LevelApi first.'
         }
-        $script:LevelApiSession.BaseUrl
+        if (-not [string]::IsNullOrWhiteSpace($BaseUrl)) {
+            $normalizedOverride = $BaseUrl.Trim().TrimEnd('/')
+            if (-not (Test-AllowedApiBaseUrl -Url $normalizedOverride -AllowInsecureLoopback ([bool]$AllowInsecureLoopback))) {
+                $safeOverride = Protect-LevelErrorText -Text $BaseUrl
+                throw "Invalid BaseUrl '$safeOverride'. Level.io API base URL must be a valid https:// URL without UserInfo/query/fragment (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
+            }
+            $normalizedOverride
+        }
+        else {
+            $script:LevelApiSession.BaseUrl
+        }
     }
 
     $relativePath = '/' + $Path.TrimStart('/')
@@ -316,35 +350,41 @@ function Invoke-LevelApiRequest {
         }
 
         $params = @{
-            Method      = $Method
-            Uri         = $uriBuilder.Uri.AbsoluteUri
-            Headers     = $headers
-            TimeoutSec  = $TimeoutSeconds
-            ErrorAction = 'Stop'
+            Method             = $Method
+            Uri                = $uriBuilder.Uri.AbsoluteUri
+            Headers            = $headers
+            TimeoutSec         = $TimeoutSeconds
+            MaximumRedirection = 0
+            ErrorAction        = 'Stop'
         }
 
         if ($null -ne $Body) {
-            $params.ContentType = 'application/json'
-            if ($Body -is [string]) {
-                $params.Body = $Body
+            $utf8NoBom = New-Object System.Text.UTF8Encoding ($false)
+            $jsonBody = if ($Body -is [string]) {
+                $Body
             }
             else {
-                $params.Body = ($Body | ConvertTo-Json -Depth 10 -Compress)
+                $Body | ConvertTo-Json -Depth 10 -Compress
             }
+            $params.ContentType = 'application/json; charset=utf-8'
+            $params.Body = $utf8NoBom.GetBytes($jsonBody)
         }
 
+        $isIdempotent = $Method -in @('GET', 'PUT', 'DELETE', 'PATCH')
         $attempt = 0
         while ($true) {
             try {
-                # F-32: PS 5.1 DELETE with JSON body sends Expect: 100-continue; pending live api.level.io/v2 gateway verification.
+                # F-32: PS 5.1 DELETE with JSON body may send Expect: 100-continue; pending live api.level.io/v2 gateway verification.
                 return Invoke-RestMethod @params
             }
             catch {
                 $statusCode = Get-HttpStatusCode -ErrorRecord $_
-                $isRetryable = ($statusCode -eq 429) -or ($statusCode -in @(500, 502, 503, 504))
+                $isRetryable = ($statusCode -eq 429) -or ($isIdempotent -and ($statusCode -in @(500, 502, 503, 504)))
                 if (-not $isRetryable -or $attempt -ge $MaxRetries) {
                     $safeStatus = if ($null -ne $statusCode) { "HTTP $statusCode" } else { 'Request error' }
-                    throw "Level API $Method $relativePath failed ($safeStatus): $($_.Exception.Message)"
+                    $safePath = Protect-LevelErrorText -Text $relativePath
+                    $safeMsg = Protect-LevelErrorText -Text $_.Exception.Message
+                    throw "Level API $Method $safePath failed ($safeStatus): $safeMsg"
                 }
 
                 $retryAfter = Get-RetryAfterSecond -ErrorRecord $_
@@ -397,17 +437,24 @@ function Get-LevelPagedList {
         [int]$TotalLimit = 0
     )
 
-    $allItems = New-Object System.Collections.Generic.List[object]
+    $pages = New-Object System.Collections.Generic.List[object]
+    $seenCursors = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::Ordinal)
+    $totalCollected = 0
     $useBackward = -not [string]::IsNullOrWhiteSpace($EndingBefore)
     $cursorParam = if ($useBackward) { 'ending_before' } else { 'starting_after' }
+    $oppositeCursorParam = if ($useBackward) { 'starting_after' } else { 'ending_before' }
     $cursor = if ($useBackward) { $EndingBefore } else { $null }
+    if ($null -ne $cursor) {
+        $null = $seenCursors.Add($cursor)
+    }
     $page = 0
     $hasMore = $false
+    $stoppedEarlyWithMore = $false
 
     while ($page -lt $MaxPages) {
         $pageLimit = $Limit
         if ($TotalLimit -gt 0) {
-            $remaining = $TotalLimit - $allItems.Count
+            $remaining = $TotalLimit - $totalCollected
             if ($remaining -le 0) {
                 break
             }
@@ -417,7 +464,9 @@ function Get-LevelPagedList {
         $page++
         $pageQuery = @{}
         foreach ($k in $Query.Keys) {
-            $pageQuery[$k] = $Query[$k]
+            if ($k -ne $cursorParam -and $k -ne $oppositeCursorParam) {
+                $pageQuery[$k] = $Query[$k]
+            }
         }
         $pageQuery['limit'] = $pageLimit
         if (-not [string]::IsNullOrWhiteSpace($cursor)) {
@@ -430,11 +479,21 @@ function Get-LevelPagedList {
             $dataItems = @($response.data)
         }
 
-        foreach ($item in $dataItems) {
-            if ($TotalLimit -gt 0 -and $allItems.Count -ge $TotalLimit) {
-                break
+        if ($dataItems.Count -gt 0) {
+            [object[]]$pageSlice = if ($TotalLimit -gt 0 -and ($totalCollected + $dataItems.Count) -gt $TotalLimit) {
+                $take = $TotalLimit - $totalCollected
+                if ($useBackward) {
+                    @($dataItems[($dataItems.Count - $take)..($dataItems.Count - 1)])
+                }
+                else {
+                    @($dataItems[0..($take - 1)])
+                }
             }
-            $allItems.Add($item)
+            else {
+                @($dataItems)
+            }
+            $pages.Add($pageSlice)
+            $totalCollected += $pageSlice.Length
         }
 
         $hasMore = $false
@@ -442,7 +501,7 @@ function Get-LevelPagedList {
             $hasMore = [bool]$response.has_more
         }
 
-        if ($TotalLimit -gt 0 -and $allItems.Count -ge $TotalLimit) {
+        if ($TotalLimit -gt 0 -and $totalCollected -ge $TotalLimit) {
             break
         }
 
@@ -453,18 +512,36 @@ function Get-LevelPagedList {
         $edgeItem = if ($useBackward) { $dataItems[0] } else { $dataItems[$dataItems.Count - 1] }
         $idProp = $edgeItem.PSObject.Properties['id']
         if ($null -eq $idProp -or [string]::IsNullOrWhiteSpace([string]$idProp.Value)) {
+            $stoppedEarlyWithMore = $true
             break
         }
 
         $nextCursor = [string]$idProp.Value
-        if ($nextCursor -eq $cursor) {
+        if (-not $seenCursors.Add($nextCursor)) {
+            $stoppedEarlyWithMore = $true
             break
         }
         $cursor = $nextCursor
     }
 
-    if ($page -eq $MaxPages -and $hasMore -and ($TotalLimit -eq 0 -or $allItems.Count -lt $TotalLimit)) {
-        Write-Warning "Results for '$Path' were truncated at $MaxPages page(s) ($($allItems.Count) item(s) retrieved). Pass a higher -MaxPages or filter query."
+    $allItems = New-Object System.Collections.Generic.List[object]
+    if ($useBackward) {
+        for ($idx = $pages.Count - 1; $idx -ge 0; $idx--) {
+            foreach ($entry in $pages[$idx]) {
+                $allItems.Add($entry)
+            }
+        }
+    }
+    else {
+        foreach ($pageArr in $pages) {
+            foreach ($entry in $pageArr) {
+                $allItems.Add($entry)
+            }
+        }
+    }
+
+    if (($stoppedEarlyWithMore -or $page -eq $MaxPages) -and $hasMore -and ($TotalLimit -eq 0 -or $allItems.Count -lt $TotalLimit)) {
+        Write-Warning "Results for '$Path' were truncated after $page page(s) ($($allItems.Count) item(s) retrieved). Pass a higher -MaxPages or filter query."
     }
 
     return $allItems.ToArray()
@@ -623,9 +700,9 @@ function Invoke-LevelAutomationWebhook {
         }
         if ($Unauthenticated -or $null -eq $script:LevelApiSession) {
             $reqParams['Unauthenticated'] = $true
-            if (-not [string]::IsNullOrWhiteSpace($BaseUrl)) {
-                $reqParams['BaseUrl'] = $BaseUrl
-            }
+        }
+        if (-not [string]::IsNullOrWhiteSpace($BaseUrl)) {
+            $reqParams['BaseUrl'] = $BaseUrl
         }
         if ($AllowInsecureLoopback) {
             $reqParams['AllowInsecureLoopback'] = $true

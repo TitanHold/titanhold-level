@@ -52,6 +52,11 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 try {
+    if ($Name -cnotmatch '^[A-Z][A-Za-z0-9]*-[A-Z][A-Za-z0-9]*$') {
+        Write-Error -Message "Script Name '$Name' must use strict PascalCase Verb-Noun format (e.g., Get-SampleMetric)." -ErrorAction Continue
+        exit 1
+    }
+
     $verb = ($Name -split '-')[0]
     if ($null -eq (Get-Verb -Verb $verb)) {
         Write-Error -Message "Unapproved PowerShell verb '$verb' in '$Name'. Use an approved verb from Get-Verb." -ErrorAction Continue

@@ -37,7 +37,8 @@ try {
     }
     $shouldPrompt = ($reasons.Count -gt 0) -or ($uptimeDays -ge $MinUptimeDays)
 
-    $cleanMsg = ($Message -replace '[^A-Za-z0-9 .,:\-_!?()\[\]]', '').Trim()
+    $cleanMsg = (($Message -replace '[^A-Za-z0-9 .,:\-_!?()\[\]]', '').Trim()) -replace '^[\-/]+', ''
+    $cleanMsg = $cleanMsg.Trim()
     if ([string]::IsNullOrWhiteSpace($cleanMsg)) {
         $cleanMsg = 'IT Maintenance: Please save your work and restart your computer.'
     }

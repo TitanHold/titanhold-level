@@ -42,7 +42,8 @@ try {
     $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
     Import-Module -Name (Join-Path -Path $repoRoot -ChildPath 'api\LevelRmm\LevelRmm.psd1') -Force
 
-    $rawBytes = [IO.File]::ReadAllBytes($PayloadPath)
+    $resolvedPayloadPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PayloadPath)
+    $rawBytes = [IO.File]::ReadAllBytes($resolvedPayloadPath)
     $valid = Test-LevelWebhookSignature -RawBodyBytes $rawBytes -SignatureHeader $SignatureHeader -Secret $resolvedSecret
 
     [ordered]@{

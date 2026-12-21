@@ -159,7 +159,10 @@ try {
     $argList.Add('--webhook-secret')
     $argList.Add($mockWebhookSecret)
 
-    $proc = Start-Process -FilePath $py.FilePath -ArgumentList ($argList.ToArray()) -PassThru -WindowStyle Hidden
+    $quotedArgs = @($argList.ToArray() | ForEach-Object {
+            if ($_ -match '\s') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+        })
+    $proc = Start-Process -FilePath $py.FilePath -ArgumentList $quotedArgs -PassThru -WindowStyle Hidden
 
     $deadline = (Get-Date).AddSeconds(15)
     while (-not (Test-Path -LiteralPath $readyFile -PathType Leaf)) {
@@ -172,9 +175,13 @@ try {
         Start-Sleep -Milliseconds 100
     }
 
-    $readyInfo = Get-Content -LiteralPath $readyFile -Raw | ConvertFrom-Json
+    $readyInfo = Get-Content -LiteralPath $readyFile -Raw -Encoding UTF8 | ConvertFrom-Json
     $rootUrl = [string]$readyInfo.root_url
     $baseUrl = [string]$readyInfo.base_url
+    $mockPid = $null
+    if ($null -ne $readyInfo.PSObject.Properties['pid']) {
+        $mockPid = [int]$readyInfo.pid
+    }
     Write-Output "Started mock Level.io API v2 at $baseUrl (PS $($PSVersionTable.PSVersion))."
 
     Import-Module -Name $modulePath -Force
@@ -241,7 +248,7 @@ try {
     Test-Assertion -Condition ($twoDevices.Count -eq 2) -Message "Expected 2 devices with -TotalLimit 2, got $($twoDevices.Count)."
 
     $prevDevices = @(Get-LevelDevice -Limit 1 -EndingBefore 'dev_003' -MaxPages 10)
-    Test-Assertion -Condition ($prevDevices.Count -eq 2 -and $prevDevices[0].id -eq 'dev_002' -and $prevDevices[1].id -eq 'dev_001') -Message 'Backward cursor -EndingBefore did not return expected devices.'
+    Test-Assertion -Condition ($prevDevices.Count -eq 2 -and $prevDevices[0].id -eq 'dev_001' -and $prevDevices[1].id -eq 'dev_002') -Message 'Backward cursor -EndingBefore did not return expected chronological devices.'
 
     $truncWarn = $null
     $null = Get-LevelDevice -Limit 1 -MaxPages 1 -WarningVariable truncWarn -WarningAction SilentlyContinue
@@ -266,9 +273,12 @@ try {
     $expectInfo = if ($deleteTagReq.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace([string]$deleteTagReq[0].expect_header)) { [string]$deleteTagReq[0].expect_header } else { '(none)' }
     Write-Output "Observed DELETE JSON-body Expect header on PS $($PSVersionTable.PSVersion): $expectInfo"
 
-    # Confirm telemetry never leaks raw keys
+    # Confirm telemetry never leaks raw keys or webhook tokens
     $telemetryJson = ($telemetry | ConvertTo-Json -Depth 6 -Compress)
     Test-Assertion -Condition (($telemetryJson -notmatch [regex]::Escape($mockRwKey)) -and ($telemetryJson -notmatch [regex]::Escape($mockRoKey))) -Message 'Mock server telemetry unexpectedly leaked raw Authorization key.'
+    $webhookTelemetry = Invoke-MockControl -RootUrl $rootUrl -Method 'GET' -Path '/_mock/requests'
+    $whJson = ($webhookTelemetry | ConvertTo-Json -Depth 6 -Compress)
+    Test-Assertion -Condition (($whJson -notmatch 'mock-open-hook') -and ($whJson -notmatch 'mock-auth-hook')) -Message 'Mock server telemetry unexpectedly leaked webhook token.'
 
     # 6. PATCH null unassignment (-ClearGroup and -RootGroup)
     $null = Update-LevelDevice -Id 'dev_001' -ClearGroup -Confirm:$false
@@ -330,7 +340,7 @@ try {
 
     $exportOut = Join-Path -Path $tmpDir -ChildPath 'devices-export.json'
     $null = Invoke-ExampleScript -RelativePath 'api\examples\Export-DeviceInventory.ps1' -ScriptArgs @('-Format', 'json', '-OutputPath', $exportOut) -ExpectedExit 0
-    $exportedJson = Get-Content -LiteralPath $exportOut -Raw | ConvertFrom-Json
+    $exportedJson = Get-Content -LiteralPath $exportOut -Raw -Encoding UTF8 | ConvertFrom-Json
     Test-Assertion -Condition (@($exportedJson).Count -eq 3) -Message 'Export-DeviceInventory.ps1 did not export 3 devices.'
 
     $staleRun = Invoke-ExampleScript -RelativePath 'api\examples\Get-StaleDevicesReport.ps1' -ScriptArgs @('-DaysStale', '30', '-Format', 'json') -ExpectedExit 0
@@ -352,6 +362,7 @@ try {
     $whPayloadPath = Join-Path -Path $tmpDir -ChildPath 'sample-webhook.json'
     [IO.File]::WriteAllText($whPayloadPath, [string]$sampleWh.payload, (New-Object System.Text.UTF8Encoding ($false)))
     $null = Invoke-ExampleScript -RelativePath 'api\examples\Test-WebhookPayload.ps1' -ScriptArgs @('-PayloadPath', $whPayloadPath, '-SignatureHeader', [string]$sampleWh.signature_header) -ExpectedExit 0
+    $null = Invoke-ExampleScript -RelativePath 'api\examples\Test-WebhookPayload.ps1' -ScriptArgs @('-PayloadPath', $whPayloadPath, '-SignatureHeader', 'sha256=0000000000000000000000000000000000000000000000000000000000000000') -ExpectedExit 1
 
     # Verify empty-result JSON array serialization ('[]') on Export-DeviceInventory.ps1
     foreach ($d in @(Get-LevelDevice)) {
@@ -381,6 +392,9 @@ finally {
     if ($null -ne $proc) {
         try {
             if (-not $proc.WaitForExit(3000)) {
+                if ($null -ne $mockPid -and $mockPid -ne $proc.Id) {
+                    Stop-Process -Id $mockPid -Force -ErrorAction SilentlyContinue
+                }
                 Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
             }
         }

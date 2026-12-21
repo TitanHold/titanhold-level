@@ -134,6 +134,33 @@ if (-not $remoteHttpOptInRejected) {
     $failures.Add('Connect-LevelApi allowed non-loopback http://api.level.io/v2 even with -AllowInsecureLoopback.')
 }
 
+# IPv6 loopback must work with -AllowInsecureLoopback (even on PS 5.1 .NET Framework)
+$ipv6LoopbackOk = $true
+try {
+    Connect-LevelApi -ApiKey (ConvertTo-TestSecureString -Value 'dummy-key-value') -BaseUrl 'http://[::1]:8787/v2' -AllowInsecureLoopback
+    Disconnect-LevelApi
+}
+catch {
+    $ipv6LoopbackOk = $false
+}
+if (-not $ipv6LoopbackOk) {
+    $failures.Add('Connect-LevelApi rejected IPv6 loopback http://[::1]:8787/v2 with -AllowInsecureLoopback.')
+}
+
+# BaseUrl with UserInfo, query, or fragment must always be rejected
+foreach ($unsafeBase in @('http://evil.com@127.0.0.1:8787/v2', 'https://user:secret@api.level.io/v2', 'https://api.level.io/v2?leak=1', 'https://api.level.io/v2#frag')) {
+    $unsafeRejected = $false
+    try {
+        Connect-LevelApi -ApiKey (ConvertTo-TestSecureString -Value 'dummy-key-value') -BaseUrl $unsafeBase -AllowInsecureLoopback
+    }
+    catch {
+        $unsafeRejected = $true
+    }
+    if (-not $unsafeRejected) {
+        $failures.Add("Connect-LevelApi accepted unsafe BaseUrl '$unsafeBase'.")
+    }
+}
+
 Connect-LevelApi -ApiKey (ConvertTo-TestSecureString -Value 'dummy-key-value') -BaseUrl 'https://api.level.io/v2/'
 $exported = @(Get-Command -Module 'LevelRmm' -CommandType Function)
 if ($exported.Count -ne 35) {
@@ -141,7 +168,7 @@ if ($exported.Count -ne 35) {
 }
 
 # Verify Invoke-LevelApiRequest rejects traversal / query / fragment / backslash paths (F-20)
-foreach ($badPath in @('../v1/other', 'devices/../alerts', '/devices?x=1', '/devices#frag', '/devices\a')) {
+foreach ($badPath in @('../v1/other', 'devices/../alerts', '/%2e%2e/v1/other', '/devices%5ca', '/devices?x=1', '/devices#frag', '/devices\a')) {
     $badRejected = $false
     try {
         $null = Invoke-LevelApiRequest -Method 'GET' -Path $badPath
@@ -199,7 +226,8 @@ try {
                 [hashtable]$Query,
                 $Body,
                 [switch]$Unauthenticated,
-                [string]$BaseUrl
+                [string]$BaseUrl,
+                [switch]$AllowInsecureLoopback
             )
             $script:TestCalls.Add([pscustomobject]@{
                     Method          = $Method
@@ -213,6 +241,10 @@ try {
                 $script:TestState.PageCalls++
                 if ($script:TestState.Mode -eq 'dup') {
                     return [pscustomobject]@{ data = @([pscustomobject]@{ id = 'd1' }); has_more = $true }
+                }
+                if ($script:TestState.Mode -eq 'cycle') {
+                    $cid = if (($script:TestState.PageCalls % 2) -eq 1) { 'cA' } else { 'cB' }
+                    return [pscustomobject]@{ data = @([pscustomobject]@{ id = $cid }); has_more = $true }
                 }
                 if ($script:TestState.Mode -eq 'warn') {
                     return [pscustomobject]@{ data = @([pscustomobject]@{ id = "d$($script:TestState.PageCalls)" }); has_more = $true }
@@ -242,9 +274,18 @@ try {
 
     # Duplicate cursor loop guard stops after 2 calls
     $capturedCalls.Clear(); $mockState.Mode = 'dup'; $mockState.PageCalls = 0
-    $null = Get-LevelPagedList -Path '/devices' -Limit 1 -MaxPages 5
-    if ($mockState.PageCalls -ne 2) {
+    $dupWarn = $null
+    $null = Get-LevelPagedList -Path '/devices' -Limit 1 -MaxPages 5 -WarningVariable dupWarn -WarningAction SilentlyContinue
+    if ($mockState.PageCalls -ne 2 -or @($dupWarn).Count -eq 0) {
         $failures.Add("Get-LevelPagedList duplicate cursor guard failed (calls=$($mockState.PageCalls)).")
+    }
+
+    # A -> B -> A cursor cycle guard stops at 3 calls and warns
+    $capturedCalls.Clear(); $mockState.Mode = 'cycle'; $mockState.PageCalls = 0
+    $cycleWarn = $null
+    $null = Get-LevelPagedList -Path '/devices' -Limit 1 -MaxPages 10 -WarningVariable cycleWarn -WarningAction SilentlyContinue
+    if ($mockState.PageCalls -ne 3 -or @($cycleWarn).Count -eq 0) {
+        $failures.Add("Get-LevelPagedList A->B->A cycle guard failed (calls=$($mockState.PageCalls)).")
     }
 
     # TotalLimit caps total returned items
