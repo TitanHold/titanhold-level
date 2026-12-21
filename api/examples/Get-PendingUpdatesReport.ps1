@@ -28,14 +28,22 @@ try {
         $updates | Format-Table -AutoSize
     }
     else {
-        $updates | ConvertTo-Json -Depth 6
+        if ($updates.Count -eq 0) {
+            '[]'
+        }
+        else {
+            ConvertTo-Json -InputObject @($updates) -Depth 6
+        }
     }
 
-    Disconnect-LevelApi
     exit 0
 }
 catch {
-    Disconnect-LevelApi
     Write-Error "Updates report failed: $($_.Exception.Message)"
     exit 1
+}
+finally {
+    if (Get-Command -Name 'Disconnect-LevelApi' -ErrorAction SilentlyContinue) {
+        Disconnect-LevelApi
+    }
 }

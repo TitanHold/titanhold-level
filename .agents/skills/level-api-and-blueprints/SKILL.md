@@ -29,5 +29,6 @@ Follow this procedure for API integrations, webhook handlers, and blueprint chan
    - Conform strictly to [blueprint.schema.json](../../../schemas/blueprint.schema.json), including clear `ui_setup_steps` so technicians can apply or audit the policy in Level.io's web console.
    - Check for self-triggering loops when combining `Set Custom Field` actions with `Custom Field Changed` triggers.
 5. **Validate**:
+   - Run `python tools/build_catalog.py` (updates `docs/CATALOG.md` when blueprints or `LevelRmm` exports change)
    - Run `python tools/validate_repo.py`
    - Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/Test-Repo.ps1`

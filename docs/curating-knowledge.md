@@ -20,4 +20,4 @@ uv run --offline python tools\build_catalog.py
 uv run --offline python tools\validate_repo.py
 ```
 
-CI runs `tools/validate_repo.py`, which fails if `docs/CATALOG.md` is out of date, any relative Markdown link is broken, or any script/blueprint `id` is duplicated.
+CI runs `tools/validate_repo.py` and `tools/build_catalog.py --check` (`validate_repo.py` also checks catalog freshness locally), failing if `docs/CATALOG.md` is out of date, any relative Markdown link is broken, or any script/blueprint `id` is duplicated.

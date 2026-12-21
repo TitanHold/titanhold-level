@@ -30,14 +30,22 @@ try {
         $activities | Format-Table -AutoSize
     }
     else {
-        $activities | ConvertTo-Json -Depth 6
+        if ($activities.Count -eq 0) {
+            '[]'
+        }
+        else {
+            ConvertTo-Json -InputObject @($activities) -Depth 6
+        }
     }
 
-    Disconnect-LevelApi
     exit 0
 }
 catch {
-    Disconnect-LevelApi
     Write-Error "Activity audit report failed: $($_.Exception.Message)"
     exit 1
+}
+finally {
+    if (Get-Command -Name 'Disconnect-LevelApi' -ErrorAction SilentlyContinue) {
+        Disconnect-LevelApi
+    }
 }

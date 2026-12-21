@@ -2,7 +2,7 @@
   "id": "get-dns-servers",
   "name": "Get DNS Servers",
   "description": "Reports DNS server addresses on active network adapters and optionally validates them against a comma-separated IP allowlist.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "diagnostics",
@@ -20,6 +20,13 @@
       "required": false,
       "default": "",
       "description": "Optional comma-separated list of approved DNS server IPs."
+    },
+    {
+      "name": "IgnoreSiteLocalIpv6",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Ignore Windows default site-local IPv6 DNS placeholder addresses (fec0:0:0:ffff::*)."
     }
   ],
   "exit_codes": {

@@ -10,11 +10,12 @@ Set your API key in the current PowerShell session (never commit keys):
 $env:LEVEL_API_KEY = 'your_api_key_here'
 Import-Module .\api\LevelRmm\LevelRmm.psd1 -Force
 Connect-LevelApi
-Get-LevelDevice -Limit 20 | Select-Object id, hostname, last_seen_at
+Get-LevelDevice -Limit 20 -TotalLimit 20 | Select-Object id, hostname, last_seen_at
 Disconnect-LevelApi
 ```
 
 Key reminders:
+- `-Limit` sets the per-page size (max `100`); use `-TotalLimit` to cap the total number of returned devices across paginated requests.
 - `api/LevelRmm` sends the **raw API key** in `Authorization` (**no `Bearer ` prefix**).
 - Start with a **Read-Only** API key when exploring or reporting.
 - Mutating functions (`New-*`, `Update-*`, `Remove-*`, `Set-*`, `Add-*`, `Resolve-LevelAlert`, `Invoke-LevelAutomationWebhook`) support `-WhatIf` and `-Confirm`.

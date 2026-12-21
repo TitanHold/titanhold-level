@@ -45,5 +45,6 @@ This is a **private internal operations repository** containing Level.io RMM end
    - Mark any tenant-specific or unverified behavior explicitly as **Unverified / Confirm in Tenant** rather than guessing.
 
 5. **Validation Before Finishing**:
+   - Run `python tools/build_catalog.py` (or `uv run --offline python tools/build_catalog.py` if `python` is unavailable) after adding, renaming, or updating scripts, blueprints, or `LevelRmm` exports.
    - Run `python tools/validate_repo.py` (or `uv run --offline python tools/validate_repo.py` if `python` is unavailable) and `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/Test-Repo.ps1` after edits.
    - When `PSScriptAnalyzer` is available, `Test-Repo.ps1` runs it automatically using `PSScriptAnalyzerSettings.psd1`.

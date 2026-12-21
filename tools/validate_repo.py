@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,6 +20,8 @@ SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 VAR_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+EXIT_CODE_KEY_RE = re.compile(r"^\d+$")
+MAX_TRACKED_TEXT_BYTES = 5 * 1024 * 1024
 
 SCRIPT_META_REQUIRED = {
     "id",
@@ -68,6 +72,29 @@ SECRET_PATTERNS = [
         ),
     ),
     (
+        "Hardcoded LEVEL_WEBHOOK_SECRET assignment",
+        re.compile(
+            r"""LEVEL_WEBHOOK_SECRET\s*=\s*['"]?(?!replace_with_|your_|<|\$|test-)[A-Za-z0-9_\-.]{16,}"""
+        ),
+    ),
+    (
+        "Live Level agent --key flag",
+        re.compile(
+            r"""level(?:\.exe)?['"]?\s+--key\s+(?!<|replace_with_|your_|\$)([A-Za-z0-9_\-.]{8,})""",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "JWT token",
+        re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+    ),
+    (
+        "Live Level webhook URL token",
+        re.compile(
+            r"https://api\.level\.io/v2/automations/webhooks/(?!abc123|\{token\}|\{webhook_token\}|<)[A-Za-z0-9_\-]{12,}"
+        ),
+    ),
+    (
         "Live Level enrollment download URL",
         re.compile(r"https://downloads\.level\.io/install/[A-Za-z0-9_\-/]{8,}"),
     ),
@@ -86,25 +113,70 @@ BANNED_PS_PATTERNS = [
     ("ConvertFrom-Json -AsHashtable (PS 6+ only)", re.compile(r"-AsHashtable\b")),
 ]
 
+PS7_SYNTAX_PATTERNS = [
+    ("Pipeline chain && (PS 7+ only)", re.compile(r"""(?<!['"])\s&&\s""")),
+    ("Pipeline chain || (PS 7+ only)", re.compile(r"""(?<!['"])\s\|\|\s""")),
+    ("Null-coalescing ?? (PS 7+ only)", re.compile(r"\s\?\?\s")),
+    ("Null-coalescing assignment ??= (PS 7+ only)", re.compile(r"\s\?\?=\s")),
+    ("Null-conditional ?. (PS 7+ only)", re.compile(r"\?\.\w")),
+    ("Test-Json cmdlet (PS 6+ only)", re.compile(r"\bTest-Json\b")),
+    ("-AsArray parameter (PS 6+ only)", re.compile(r"-AsArray\b")),
+    ("-FollowSymlink parameter (PS 6+ only)", re.compile(r"-FollowSymlink\b")),
+]
 
-def iter_repo_files() -> list[Path]:
-    files: list[Path] = []
+
+def iter_repo_files() -> tuple[list[Path], set[Path]]:
+    files: set[Path] = set()
     for path in ROOT.rglob("*"):
         if not path.is_file():
             continue
         rel_parts = path.relative_to(ROOT).parts
         if any(part in SKIP_DIRS for part in rel_parts):
             continue
-        files.append(path)
-    return sorted(files)
+        files.add(path.resolve())
+
+    tracked: set[Path] = set()
+    try:
+        proc = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=ROOT,
+            capture_output=True,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            for entry in proc.stdout.split(b"\x00"):
+                if not entry:
+                    continue
+                rel_str = entry.decode("utf-8", errors="surrogateescape")
+                candidate = (ROOT / rel_str).resolve()
+                if candidate.is_file():
+                    tracked.add(candidate)
+                    files.add(candidate)
+    except (FileNotFoundError, OSError):
+        pass
+
+    return sorted(files), tracked
 
 
-def validate_text_hygiene(files: list[Path], errors: list[str]) -> None:
+def validate_text_hygiene(
+    files: list[Path], errors: list[str], tracked: set[Path] | None = None
+) -> None:
+    tracked_set = tracked or set()
     for path in files:
-        if path.suffix.lower() not in TEXT_EXTS:
+        in_text_exts = path.suffix.lower() in TEXT_EXTS
+        is_tracked = path in tracked_set
+        if not in_text_exts and not is_tracked:
             continue
         rel = path.relative_to(ROOT).as_posix()
+        if not in_text_exts:
+            try:
+                if path.stat().st_size >= MAX_TRACKED_TEXT_BYTES:
+                    continue
+            except OSError:
+                continue
         raw = path.read_bytes()
+        if not in_text_exts and b"\x00" in raw:
+            continue
         if raw.startswith(b"\xef\xbb\xbf"):
             errors.append(f"{rel}: contains UTF-8 BOM (must be BOM-free UTF-8)")
         if b"\r\n" in raw:
@@ -115,15 +187,22 @@ def validate_text_hygiene(files: list[Path], errors: list[str]) -> None:
             errors.append(f"{rel}: invalid UTF-8 ({exc})")
             continue
 
-        if rel != ".env.example":
-            for label, pattern in SECRET_PATTERNS:
-                if pattern.search(text):
-                    errors.append(f"{rel}: potential secret detected ({label})")
+        for label, pattern in SECRET_PATTERNS:
+            if pattern.search(text):
+                errors.append(f"{rel}: potential secret detected ({label})")
 
         if path.suffix.lower() in {".ps1", ".psm1", ".psd1"}:
             for label, pattern in BANNED_PS_PATTERNS:
                 if pattern.search(text):
                     errors.append(f"{rel}: PS 5.1 incompatible API ({label})")
+            for line_no, line in enumerate(text.splitlines(), start=1):
+                if line.lstrip().startswith("#"):
+                    continue
+                for label, pattern in PS7_SYNTAX_PATTERNS:
+                    if pattern.search(line):
+                        errors.append(
+                            f"{rel}:{line_no}: PS 5.1 incompatible syntax ({label})"
+                        )
 
 
 def validate_schemas(errors: list[str]) -> None:
@@ -136,11 +215,18 @@ def validate_schemas(errors: list[str]) -> None:
 
 
 def check_string(
-    rel: str, data: dict[str, Any], key: str, min_len: int, errors: list[str]
+    rel: str,
+    data: dict[str, Any],
+    key: str,
+    min_len: int,
+    errors: list[str],
+    max_len: int | None = None,
 ) -> None:
     val = data.get(key)
     if not isinstance(val, str) or len(val.strip()) < min_len:
         errors.append(f"{rel}: '{key}' must be a string of length >= {min_len}")
+    elif max_len is not None and len(val) > max_len:
+        errors.append(f"{rel}: '{key}' must be a string of length <= {max_len}")
 
 
 def validate_script_meta(rel: str, data: dict[str, Any], errors: list[str]) -> None:
@@ -154,8 +240,8 @@ def validate_script_meta(rel: str, data: dict[str, Any], errors: list[str]) -> N
 
     if not isinstance(data.get("id"), str) or not SLUG_RE.match(data["id"]):
         errors.append(f"{rel}: 'id' must match kebab-case slug")
-    check_string(rel, data, "name", 3, errors)
-    check_string(rel, data, "description", 10, errors)
+    check_string(rel, data, "name", 3, errors, max_len=100)
+    check_string(rel, data, "description", 10, errors, max_len=500)
 
     if not isinstance(data.get("version"), str) or not SEMVER_RE.match(data["version"]):
         errors.append(f"{rel}: 'version' must match semver X.Y.Z")
@@ -196,9 +282,19 @@ def validate_script_meta(rel: str, data: dict[str, Any], errors: list[str]) -> N
     if not isinstance(data.get("mutates_system"), bool):
         errors.append(f"{rel}: 'mutates_system' must be boolean")
 
+    if "requires_reboot_possible" in data and not isinstance(
+        data["requires_reboot_possible"], bool
+    ):
+        errors.append(f"{rel}: 'requires_reboot_possible' must be boolean")
+
+    expected_script_path = rel[: -len(".meta.json")] + ".ps1"
     script_path = data.get("script_path")
     if not isinstance(script_path, str) or not (ROOT / script_path).is_file():
         errors.append(f"{rel}: 'script_path' does not exist on disk ({script_path!r})")
+    elif script_path != expected_script_path:
+        errors.append(
+            f"{rel}: 'script_path' ({script_path!r}) must match companion script '{expected_script_path}'"
+        )
 
     variables = data.get("variables")
     if not isinstance(variables, list):
@@ -216,14 +312,36 @@ def validate_script_meta(rel: str, data: dict[str, Any], errors: list[str]) -> N
                 errors.append(f"{rel}: variables[{idx}] unexpected keys {sorted(var.keys() - v_allowed)}")
             if not isinstance(var.get("name"), str) or not VAR_NAME_RE.match(var["name"]):
                 errors.append(f"{rel}: variables[{idx}].name invalid")
-            if var.get("type") not in {"string", "integer", "boolean", "secret"}:
+            v_type = var.get("type")
+            if v_type not in {"string", "integer", "boolean", "secret"}:
                 errors.append(f"{rel}: variables[{idx}].type invalid")
             if not isinstance(var.get("required"), bool):
                 errors.append(f"{rel}: variables[{idx}].required must be boolean")
+            v_desc = var.get("description")
+            if not isinstance(v_desc, str) or len(v_desc.strip()) < 3:
+                errors.append(f"{rel}: variables[{idx}].description must be a string of length >= 3")
+            if "default" in var and var["default"] is not None:
+                default_val = var["default"]
+                if v_type in {"string", "secret"} and not isinstance(default_val, str):
+                    errors.append(f"{rel}: variables[{idx}].default must be a string for type '{v_type}'")
+                elif v_type == "integer" and (
+                    not isinstance(default_val, int) or isinstance(default_val, bool)
+                ):
+                    errors.append(f"{rel}: variables[{idx}].default must be an integer for type 'integer'")
+                elif v_type == "boolean" and not isinstance(default_val, bool):
+                    errors.append(f"{rel}: variables[{idx}].default must be a boolean for type 'boolean'")
 
     exit_codes = data.get("exit_codes")
     if not isinstance(exit_codes, dict) or "0" not in exit_codes or "1" not in exit_codes:
         errors.append(f"{rel}: 'exit_codes' must be an object containing at least '0' and '1'")
+    else:
+        for code_key, code_desc in exit_codes.items():
+            if not isinstance(code_key, str) or not EXIT_CODE_KEY_RE.match(code_key):
+                errors.append(f"{rel}: 'exit_codes' key {code_key!r} must be digits only")
+            if not isinstance(code_desc, str) or len(code_desc.strip()) < 3:
+                errors.append(
+                    f"{rel}: 'exit_codes[{code_key!r}]' description must be a string of length >= 3"
+                )
 
     tags = data.get("tags")
     if not isinstance(tags, list) or not tags or any(not isinstance(t, str) or not SLUG_RE.match(t) for t in tags):
@@ -313,8 +431,22 @@ def validate_blueprints(errors: list[str]) -> None:
             errors.append(f"{rel}: invalid 'status'")
         if not isinstance(data.get("version"), str) or not SEMVER_RE.match(data["version"]):
             errors.append(f"{rel}: 'version' must match semver X.Y.Z")
-        check_string(rel, data, "name", 3, errors)
-        check_string(rel, data, "description", 10, errors)
+        check_string(rel, data, "name", 3, errors, max_len=120)
+        check_string(rel, data, "description", 10, errors, max_len=600)
+        if "platforms" in data:
+            platforms = data["platforms"]
+            if not isinstance(platforms, list) or any(
+                p not in {"windows", "macos", "linux"} for p in platforms
+            ):
+                errors.append(
+                    f"{rel}: 'platforms' must be a list of elements from ['windows', 'macos', 'linux']"
+                )
+        if "tags" in data:
+            bp_tags = data["tags"]
+            if not isinstance(bp_tags, list) or any(
+                not isinstance(t, str) or not SLUG_RE.match(t) for t in bp_tags
+            ):
+                errors.append(f"{rel}: 'tags' must be a list of kebab-case strings")
         if not isinstance(data.get("spec"), dict):
             errors.append(f"{rel}: 'spec' must be an object")
         steps = data.get("ui_setup_steps")
@@ -372,40 +504,91 @@ def validate_skills(errors: list[str]) -> None:
             errors.append(f"{rel}: missing frontmatter 'description'")
 
 
+def _extract_link_path(raw: str) -> str:
+    s = raw.strip()
+    if s.startswith("<"):
+        end = s.find(">")
+        if end != -1:
+            return s[1:end].strip()
+    parts = re.split(r"""\s+["']""", s, maxsplit=1)
+    return parts[0].strip()
+
+
 def validate_markdown_links(files: list[Path], errors: list[str]) -> None:
     link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+    ref_def_re = re.compile(r"^\[([^\]]+)\]:\s*(<[^>]+>|\S+)", re.MULTILINE)
     fence_re = re.compile(r"```[\s\S]*?```")
     inline_re = re.compile(r"`[^`\n]+`")
+    root_resolved = ROOT.resolve()
     for path in files:
         if path.suffix.lower() != ".md":
             continue
         rel = path.relative_to(ROOT).as_posix()
         text = path.read_text(encoding="utf-8")
         cleaned = inline_re.sub("", fence_re.sub("", text))
-        for match in link_re.finditer(cleaned):
-            raw_target = match.group(1).strip()
+
+        raw_targets: list[str] = [m.group(1) for m in link_re.finditer(cleaned)]
+        for ref_match in ref_def_re.finditer(cleaned):
+            if not ref_match.group(1).startswith("^"):
+                raw_targets.append(ref_match.group(2))
+
+        for raw_target in raw_targets:
+            extracted = _extract_link_path(raw_target)
             if (
-                not raw_target
-                or raw_target.startswith(("http://", "https://", "mailto:", "#", "file://"))
+                not extracted
+                or extracted.startswith(("http://", "https://", "mailto:", "#", "file://"))
             ):
                 continue
-            target_no_anchor = raw_target.split("#", 1)[0]
+            target_no_anchor = extracted.split("#", 1)[0]
             if not target_no_anchor:
                 continue
-            resolved = (path.parent / target_no_anchor).resolve()
+            unquoted = unquote(target_no_anchor)
+            resolved = (path.parent / unquoted).resolve()
+            try:
+                resolved.relative_to(root_resolved)
+            except ValueError:
+                errors.append(
+                    f"{rel}: relative link '{raw_target}' escapes repository root"
+                )
+                continue
             if not resolved.exists():
                 errors.append(f"{rel}: broken relative link '{raw_target}'")
 
 
+def validate_catalog(errors: list[str]) -> None:
+    tools_dir = str(Path(__file__).resolve().parent)
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    try:
+        import build_catalog
+    except Exception as exc:
+        errors.append(f"docs/CATALOG.md: failed to import build_catalog ({exc})")
+        return
+
+    catalog_path = build_catalog.CATALOG_PATH
+    if not catalog_path.is_file():
+        errors.append("docs/CATALOG.md: missing (run tools/build_catalog.py)")
+        return
+    try:
+        expected = build_catalog.build_markdown()
+        actual = catalog_path.read_text(encoding="utf-8")
+    except Exception as exc:
+        errors.append(f"docs/CATALOG.md: failed to verify catalog freshness ({exc})")
+        return
+    if actual != expected:
+        errors.append("docs/CATALOG.md: out of date (run tools/build_catalog.py)")
+
+
 def main() -> int:
     errors: list[str] = []
-    files = iter_repo_files()
-    validate_text_hygiene(files, errors)
+    files, tracked = iter_repo_files()
+    validate_text_hygiene(files, errors, tracked)
     validate_schemas(errors)
     validate_scripts_tree(errors)
     validate_blueprints(errors)
     validate_skills(errors)
     validate_markdown_links(files, errors)
+    validate_catalog(errors)
 
     if errors:
         for err in errors:

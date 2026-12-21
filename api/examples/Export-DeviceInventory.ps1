@@ -33,23 +33,40 @@ try {
         $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
         $OutputPath = Join-Path -Path $exportDir -ChildPath "devices-$stamp.$Format"
     }
+    else {
+        $exportsRoot = [IO.Path]::GetFullPath((Join-Path -Path $repoRoot -ChildPath 'exports'))
+        $exportsPrefix = $exportsRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        $resolvedOut = [IO.Path]::GetFullPath($OutputPath)
+        if (-not $resolvedOut.StartsWith($exportsPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Warning "OutputPath '$resolvedOut' is outside gitignored exports/; ensure exported device data is not committed to git."
+        }
+        $OutputPath = $resolvedOut
+    }
 
     $utf8NoBom = New-Object System.Text.UTF8Encoding ($false)
     if ($Format -eq 'json') {
-        $json = $devices | ConvertTo-Json -Depth 8
+        $json = if ($devices.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($devices) -Depth 8 }
         [IO.File]::WriteAllText($OutputPath, $json, $utf8NoBom)
     }
     else {
-        $csvLines = $devices | ConvertTo-Csv -NoTypeInformation
-        [IO.File]::WriteAllText($OutputPath, ($csvLines -join "`n") + "`n", $utf8NoBom)
+        if ($devices.Count -eq 0) {
+            [IO.File]::WriteAllText($OutputPath, '', $utf8NoBom)
+        }
+        else {
+            $csvLines = $devices | ConvertTo-Csv -NoTypeInformation
+            [IO.File]::WriteAllText($OutputPath, ($csvLines -join "`n") + "`n", $utf8NoBom)
+        }
     }
 
     Write-Output "Exported $($devices.Count) device(s) to $OutputPath"
-    Disconnect-LevelApi
     exit 0
 }
 catch {
-    Disconnect-LevelApi
     Write-Error "Device export failed: $($_.Exception.Message)"
     exit 1
+}
+finally {
+    if (Get-Command -Name 'Disconnect-LevelApi' -ErrorAction SilentlyContinue) {
+        Disconnect-LevelApi
+    }
 }

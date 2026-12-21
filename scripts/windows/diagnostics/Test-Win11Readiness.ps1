@@ -14,15 +14,21 @@ $ErrorActionPreference = 'Stop'
 try {
     $os = Get-CimInstance -ClassName Win32_OperatingSystem
     $cs = Get-CimInstance -ClassName Win32_ComputerSystem
-    $cpu = @(Get-CimInstance -ClassName Win32_Processor) | Select-Object -First 1
+    $cpus = @(Get-CimInstance -ClassName Win32_Processor)
+    $cpu = $cpus | Select-Object -First 1
     $sysDisk = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DeviceID='$($env:SystemDrive)'"
 
     $is64Bit = [Environment]::Is64BitOperatingSystem
     $ramGb = [math]::Round($cs.TotalPhysicalMemory / 1GB, 2)
     $ramOk = ($cs.TotalPhysicalMemory -ge 3.5GB)
     $diskSizeGb = [math]::Round($sysDisk.Size / 1GB, 2)
-    $diskOk = ($sysDisk.Size -ge 60GB)
-    $cpuCores = if ($null -ne $cpu) { [int]$cpu.NumberOfLogicalProcessors } else { 0 }
+    $diskOk = ($sysDisk.Size -ge 52GB)
+    $cpuCores = 0
+    $cpuLogical = 0
+    foreach ($proc in $cpus) {
+        if ($null -ne $proc.NumberOfCores) { $cpuCores += [int]$proc.NumberOfCores }
+        if ($null -ne $proc.NumberOfLogicalProcessors) { $cpuLogical += [int]$proc.NumberOfLogicalProcessors }
+    }
     $cpuCoresOk = ($cpuCores -ge 2)
 
     $firmwareType = 'Unknown'
@@ -31,6 +37,9 @@ try {
         $sb = Confirm-SecureBootUEFI -ErrorAction Stop
         $firmwareType = 'UEFI'
         $secureBoot = [bool]$sb
+    }
+    catch [System.PlatformNotSupportedException] {
+        $firmwareType = 'LegacyBIOS'
     }
     catch {
         if ($_.Exception.Message -match 'not supported|Cmdlet not supported') {
@@ -45,7 +54,7 @@ try {
     $tpmOk = $false
     try {
         $tpm = Get-Tpm -ErrorAction Stop
-        if ($tpm.TpmPresent) {
+        if ($tpm.TpmPresent -and $tpm.TpmEnabled) {
             $tpmInfo = Get-CimInstance -Namespace 'root\CIMV2\Security\MicrosoftTpm' -ClassName 'Win32_Tpm' -ErrorAction SilentlyContinue
             if ($null -ne $tpmInfo) {
                 $tpmVersion = [string]$tpmInfo.SpecVersion
@@ -68,7 +77,8 @@ try {
         already_win11    = $alreadyWin11
         arch_64bit       = $is64Bit
         cpu_name         = if ($null -ne $cpu) { $cpu.Name.Trim() } else { $null }
-        cpu_logical      = $cpuCores
+        cpu_cores        = $cpuCores
+        cpu_logical      = $cpuLogical
         ram_gb           = $ramGb
         system_disk_gb   = $diskSizeGb
         firmware_type    = $firmwareType

@@ -6,7 +6,7 @@ Private internal operations repository for everything **Level.io RMM**: Windows 
 
 ## Start Here
 
-- **Humans**: Read [docs/README.md](./docs/README.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and the auto-generated [docs/CATALOG.md](./docs/CATALOG.md).
+- **Humans**: Read [docs/README.md](./docs/README.md), [CONTRIBUTING.md](./CONTRIBUTING.md), [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md), and the auto-generated [docs/CATALOG.md](./docs/CATALOG.md).
 - **AI Agents**: Read [AGENTS.md](./AGENTS.md) and `.agents/skills/*/SKILL.md`.
 - **Knowledge Base**: Read [knowledge/README.md](./knowledge/README.md) (12 verified docs covering lifecycle, scripting, osquery, patching, API/webhooks, RBAC, troubleshooting, glossary, and gotchas).
 
@@ -16,6 +16,7 @@ Private internal operations repository for everything **Level.io RMM**: Windows 
 .
 ├── AGENTS.md                        # Always-on rules for coding agents
 ├── CONTRIBUTING.md                  # Human-facing mirror of AGENTS.md
+├── THIRD_PARTY_NOTICES.md           # Third-party license attributions & OpenAPI reference
 ├── .agents/skills/                  # On-demand skills (script authoring, API/blueprints, knowledge)
 ├── docs/                            # Human guides + auto-generated CATALOG.md
 ├── api/

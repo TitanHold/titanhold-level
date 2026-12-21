@@ -24,4 +24,5 @@ Follow this procedure to keep `knowledge/` accurate, concise, and free of specul
 4. **Protect secrets and tenant data**:
    - Strip tenant IDs, live `downloads.level.io` enrollment strings, API keys, hostnames, and customer names before writing docs.
 5. **Validate**:
-   - Run `python tools/validate_repo.py` to confirm UTF-8 (no BOM) encoding and zero secret-pattern hits.
+   - Run `python tools/build_catalog.py` (if catalog-indexed metadata changed)
+   - Run `python tools/validate_repo.py` to confirm UTF-8 (no BOM) encoding, link integrity, catalog freshness, and zero secret-pattern hits.

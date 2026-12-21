@@ -90,7 +90,11 @@ function Get-RetryAfterSecond {
         if ($null -ne $response.Headers -and $null -ne $response.Headers.PSObject.Properties['RetryAfter']) {
             $ra = $response.Headers.RetryAfter
             if ($null -ne $ra -and $null -ne $ra.Delta) {
-                return [int][math]::Ceiling($ra.Delta.TotalSeconds)
+                return [math]::Max(0, [int][math]::Ceiling($ra.Delta.TotalSeconds))
+            }
+            if ($null -ne $ra -and $null -ne $ra.PSObject.Properties['Date'] -and $null -ne $ra.Date) {
+                $deltaSeconds = ($ra.Date.UtcDateTime - [DateTime]::UtcNow).TotalSeconds
+                return [math]::Max(0, [int][math]::Ceiling($deltaSeconds))
             }
         }
         if ($null -ne $response.Headers) {
@@ -98,6 +102,14 @@ function Get-RetryAfterSecond {
             $parsed = 0
             if ($null -ne $raw -and [int]::TryParse([string]$raw, [ref]$parsed) -and $parsed -ge 0) {
                 return $parsed
+            }
+            $dto = [DateTimeOffset]::MinValue
+            if ($null -ne $raw -and [DateTimeOffset]::TryParse(
+                    [string]$raw,
+                    [Globalization.CultureInfo]::InvariantCulture,
+                    [Globalization.DateTimeStyles]::AssumeUniversal,
+                    [ref]$dto)) {
+                return [math]::Max(0, [int][math]::Ceiling(($dto.UtcDateTime - [DateTime]::UtcNow).TotalSeconds))
             }
         }
     }
@@ -204,15 +216,52 @@ function Invoke-LevelApiRequest {
 
         [Parameter(Mandatory = $false)]
         [ValidateRange(5, 120)]
-        [int]$TimeoutSeconds = 30
+        [int]$TimeoutSeconds = 30,
+
+        [Parameter(Mandatory = $false)]
+        [switch]$Unauthenticated,
+
+        [Parameter(Mandatory = $false)]
+        [string]$BaseUrl
     )
 
-    if ($null -eq $script:LevelApiSession) {
-        throw 'Not connected. Call Connect-LevelApi first.'
+    if ([string]::IsNullOrWhiteSpace($Path) -or $Path -match '(^|[\\/])\.\.([\\/]|$)' -or $Path.Contains('\') -or $Path.Contains('?') -or $Path.Contains('#')) {
+        throw "Invalid API path '$Path'. Path must not be empty or contain '..' segments, backslashes, '?', or '#'."
+    }
+
+    $resolvedBaseUrl = if ($Unauthenticated) {
+        $candidateUrl = if (-not [string]::IsNullOrWhiteSpace($BaseUrl)) {
+            $BaseUrl
+        }
+        elseif ($null -ne $script:LevelApiSession -and -not [string]::IsNullOrWhiteSpace($script:LevelApiSession.BaseUrl)) {
+            $script:LevelApiSession.BaseUrl
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:LEVEL_API_BASE_URL)) {
+            $env:LEVEL_API_BASE_URL
+        }
+        else {
+            'https://api.level.io/v2'
+        }
+        $normalizedUrl = $candidateUrl.Trim().TrimEnd('/')
+        $parsedBaseUri = $null
+        if (-not [Uri]::TryCreate($normalizedUrl, [UriKind]::Absolute, [ref]$parsedBaseUri) -or $parsedBaseUri.Scheme -ne 'https') {
+            throw "Invalid BaseUrl '$candidateUrl'. Level.io API base URL must be a valid https:// URL."
+        }
+        if ($PSVersionTable.PSEdition -eq 'Desktop') {
+            [System.Net.ServicePointManager]::SecurityProtocol =
+                [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
+        }
+        $normalizedUrl
+    }
+    else {
+        if ($null -eq $script:LevelApiSession) {
+            throw 'Not connected. Call Connect-LevelApi first.'
+        }
+        $script:LevelApiSession.BaseUrl
     }
 
     $relativePath = '/' + $Path.TrimStart('/')
-    $uriBuilder = New-Object System.UriBuilder ($script:LevelApiSession.BaseUrl + $relativePath)
+    $uriBuilder = New-Object System.UriBuilder ($resolvedBaseUrl + $relativePath)
 
     if ($null -ne $Query -and $Query.Count -gt 0) {
         $pairs = New-Object System.Collections.Generic.List[string]
@@ -230,10 +279,12 @@ function Invoke-LevelApiRequest {
     $plainKey = $null
     $headers = $null
     try {
-        $plainKey = ConvertFrom-SecureStringToPlainText -SecureValue $script:LevelApiSession.ApiKeySecure
         $headers = @{
-            Authorization = $plainKey
-            Accept        = 'application/json'
+            Accept = 'application/json'
+        }
+        if (-not $Unauthenticated) {
+            $plainKey = ConvertFrom-SecureStringToPlainText -SecureValue $script:LevelApiSession.ApiKeySecure
+            $headers['Authorization'] = $plainKey
         }
 
         $params = @{
@@ -257,6 +308,7 @@ function Invoke-LevelApiRequest {
         $attempt = 0
         while ($true) {
             try {
+                # F-32: PS 5.1 DELETE with JSON body sends Expect: 100-continue; pending live api.level.io/v2 gateway verification.
                 return Invoke-RestMethod @params
             }
             catch {
@@ -282,7 +334,7 @@ function Invoke-LevelApiRequest {
     }
     finally {
         $plainKey = $null
-        if ($null -ne $headers) {
+        if ($null -ne $headers -and $headers.ContainsKey('Authorization')) {
             $headers.Remove('Authorization')
         }
     }
@@ -307,22 +359,41 @@ function Get-LevelPagedList {
 
         [Parameter(Mandatory = $false)]
         [ValidateRange(1, 500)]
-        [int]$MaxPages = 50
+        [int]$MaxPages = 50,
+
+        [Parameter(Mandatory = $false)]
+        [string]$EndingBefore,
+
+        [Parameter(Mandatory = $false)]
+        [ValidateRange(0, 100000)]
+        [int]$TotalLimit = 0
     )
 
     $allItems = New-Object System.Collections.Generic.List[object]
-    $cursor = $null
+    $useBackward = -not [string]::IsNullOrWhiteSpace($EndingBefore)
+    $cursorParam = if ($useBackward) { 'ending_before' } else { 'starting_after' }
+    $cursor = if ($useBackward) { $EndingBefore } else { $null }
     $page = 0
+    $hasMore = $false
 
     while ($page -lt $MaxPages) {
+        $pageLimit = $Limit
+        if ($TotalLimit -gt 0) {
+            $remaining = $TotalLimit - $allItems.Count
+            if ($remaining -le 0) {
+                break
+            }
+            $pageLimit = [math]::Min($Limit, $remaining)
+        }
+
         $page++
         $pageQuery = @{}
         foreach ($k in $Query.Keys) {
             $pageQuery[$k] = $Query[$k]
         }
-        $pageQuery['limit'] = $Limit
+        $pageQuery['limit'] = $pageLimit
         if (-not [string]::IsNullOrWhiteSpace($cursor)) {
-            $pageQuery['starting_after'] = $cursor
+            $pageQuery[$cursorParam] = $cursor
         }
 
         $response = Invoke-LevelApiRequest -Method 'GET' -Path $Path -Query $pageQuery
@@ -332,6 +403,9 @@ function Get-LevelPagedList {
         }
 
         foreach ($item in $dataItems) {
+            if ($TotalLimit -gt 0 -and $allItems.Count -ge $TotalLimit) {
+                break
+            }
             $allItems.Add($item)
         }
 
@@ -340,12 +414,16 @@ function Get-LevelPagedList {
             $hasMore = [bool]$response.has_more
         }
 
+        if ($TotalLimit -gt 0 -and $allItems.Count -ge $TotalLimit) {
+            break
+        }
+
         if (-not $hasMore -or $dataItems.Count -eq 0) {
             break
         }
 
-        $lastItem = $dataItems[$dataItems.Count - 1]
-        $idProp = $lastItem.PSObject.Properties['id']
+        $edgeItem = if ($useBackward) { $dataItems[0] } else { $dataItems[$dataItems.Count - 1] }
+        $idProp = $edgeItem.PSObject.Properties['id']
         if ($null -eq $idProp -or [string]::IsNullOrWhiteSpace([string]$idProp.Value)) {
             break
         }
@@ -355,6 +433,10 @@ function Get-LevelPagedList {
             break
         }
         $cursor = $nextCursor
+    }
+
+    if ($page -eq $MaxPages -and $hasMore -and ($TotalLimit -eq 0 -or $allItems.Count -lt $TotalLimit)) {
+        Write-Warning "Results for '$Path' were truncated at $MaxPages page(s) ($($allItems.Count) item(s) retrieved). Pass a higher -MaxPages or filter query."
     }
 
     return $allItems.ToArray()
@@ -369,7 +451,10 @@ function Get-LevelActivity {
         [Parameter(Mandatory = $false)][string]$InvolvingId,
         [Parameter(Mandatory = $false)][string]$DateFrom,
         [Parameter(Mandatory = $false)][string]$DateTo,
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
     $q = @{}
@@ -378,7 +463,11 @@ function Get-LevelActivity {
     if ($InvolvingId) { $q['involving_id'] = $InvolvingId }
     if ($DateFrom) { $q['date_from'] = $DateFrom }
     if ($DateTo) { $q['date_to'] = $DateTo }
-    return Get-LevelPagedList -Path '/activities' -Query $q -Limit $Limit
+    $pagedParams = @{ Path = '/activities'; Query = $q; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 # --- Alerts ---
@@ -388,7 +477,10 @@ function Get-LevelAlert {
         [Parameter(Mandatory = $false)][string]$Id,
         [Parameter(Mandatory = $false)][string]$DeviceId,
         [Parameter(Mandatory = $false)][string]$Status,
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
@@ -398,7 +490,11 @@ function Get-LevelAlert {
     $q = @{}
     if ($DeviceId) { $q['device_id'] = $DeviceId }
     if ($Status) { $q['status'] = $Status }
-    return Get-LevelPagedList -Path '/alerts' -Query $q -Limit $Limit
+    $pagedParams = @{ Path = '/alerts'; Query = $q; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 function Resolve-LevelAlert {
@@ -417,10 +513,17 @@ function Resolve-LevelAlert {
 function Get-LevelAutomation {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
-    return Get-LevelPagedList -Path '/automations' -Limit $Limit
+    $pagedParams = @{ Path = '/automations'; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 function Get-LevelAutomationRun {
@@ -438,22 +541,64 @@ function Get-LevelAutomationRun {
 function Get-LevelAutomationWebhook {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
-    return Get-LevelPagedList -Path '/automations/webhooks' -Limit $Limit
+    $pagedParams = @{ Path = '/automations/webhooks'; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 function Invoke-LevelAutomationWebhook {
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory = $true)][string]$Token,
-        [Parameter(Mandatory = $true)][string[]]$DeviceIds
+        [Parameter(Mandatory = $false)][AllowEmptyCollection()][string[]]$DeviceIds,
+        [Parameter(Mandatory = $false)][hashtable]$Parameters,
+        [Parameter(Mandatory = $false)][switch]$Unauthenticated,
+        [Parameter(Mandatory = $false)][string]$BaseUrl
     )
 
+    $hasDeviceIds = ($null -ne $DeviceIds -and $DeviceIds.Count -gt 0)
+    if ($null -ne $Parameters -and $hasDeviceIds) {
+        foreach ($k in $Parameters.Keys) {
+            if ([string]$k -ieq 'device_ids') {
+                throw "Do not specify 'device_ids' in -Parameters when -DeviceIds is also provided."
+            }
+        }
+    }
+
+    $body = @{}
+    if ($hasDeviceIds) {
+        $body['device_ids'] = @($DeviceIds)
+    }
+    if ($null -ne $Parameters) {
+        foreach ($k in $Parameters.Keys) {
+            $body[[string]$k] = [string]$Parameters[$k]
+        }
+    }
+    $payload = if ($body.Count -eq 0) { '{}' } else { $body }
+
+    $deviceCount = if ($hasDeviceIds) { $DeviceIds.Count } else { 0 }
     $path = '/automations/webhooks/' + [Uri]::EscapeDataString($Token)
-    if ($PSCmdlet.ShouldProcess("Level webhook token (redacted) targeting $($DeviceIds.Count) device(s)", 'POST /automations/webhooks/{token}')) {
-        return Invoke-LevelApiRequest -Method 'POST' -Path $path -Body @{ device_ids = @($DeviceIds) }
+    if ($PSCmdlet.ShouldProcess("Level webhook token (redacted) targeting $deviceCount device(s)", 'POST /automations/webhooks/{token}')) {
+        $reqParams = @{
+            Method = 'POST'
+            Path   = $path
+            Body   = $payload
+        }
+        if ($Unauthenticated -or $null -eq $script:LevelApiSession) {
+            $reqParams['Unauthenticated'] = $true
+            if (-not [string]::IsNullOrWhiteSpace($BaseUrl)) {
+                $reqParams['BaseUrl'] = $BaseUrl
+            }
+        }
+        return Invoke-LevelApiRequest @reqParams
     }
 }
 
@@ -462,13 +607,20 @@ function Get-LevelCustomField {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $false)][string]$Id,
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
         return Invoke-LevelApiRequest -Method 'GET' -Path ('/custom-fields/' + [Uri]::EscapeDataString($Id))
     }
-    return Get-LevelPagedList -Path '/custom-fields' -Limit $Limit
+    $pagedParams = @{ Path = '/custom-fields'; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 function New-LevelCustomField {
@@ -522,55 +674,78 @@ function Get-LevelCustomFieldValue {
     param(
         [Parameter(Mandatory = $false)][string]$AssignedToId,
         [Parameter(Mandatory = $false)][string]$CustomFieldId,
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
     $q = @{}
     if ($AssignedToId) { $q['assigned_to_id'] = $AssignedToId }
     if ($CustomFieldId) { $q['custom_field_id'] = $CustomFieldId }
-    return Get-LevelPagedList -Path '/custom-field-values' -Query $q -Limit $Limit
+    $pagedParams = @{ Path = '/custom-field-values'; Query = $q; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 function Set-LevelCustomFieldValue {
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory = $true)][string]$CustomFieldId,
-        [Parameter(Mandatory = $true)][string]$AssignedToId,
+        [Parameter(Mandatory = $false)][string]$AssignedToId,
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value,
         [Parameter(Mandatory = $false)][switch]$Force
     )
 
     $body = @{
         custom_field_id = $CustomFieldId
-        assigned_to_id  = $AssignedToId
         value           = $Value
     }
+    $targetLabel = 'organization (global)'
+    if (-not [string]::IsNullOrWhiteSpace($AssignedToId)) {
+        $body['assigned_to_id'] = $AssignedToId
+        $targetLabel = "'$AssignedToId'"
+    }
     if ($Force) { $body['force'] = $true }
-    if ($PSCmdlet.ShouldProcess("Custom field '$CustomFieldId' on '$AssignedToId'", 'PATCH /custom-field-values')) {
+    if ($PSCmdlet.ShouldProcess("Custom field '$CustomFieldId' on $targetLabel", 'PATCH /custom-field-values')) {
         return Invoke-LevelApiRequest -Method 'PATCH' -Path '/custom-field-values' -Body $body
     }
 }
 
 function Remove-LevelCustomFieldValue {
-    [CmdletBinding(SupportsShouldProcess = $true)]
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
     param(
         [Parameter(Mandatory = $true)][string]$CustomFieldId,
-        [Parameter(Mandatory = $true)][string]$AssignedToId,
+        [Parameter(Mandatory = $false)][string]$AssignedToId,
         [Parameter(Mandatory = $false)][switch]$Force
     )
 
     $body = @{
         custom_field_id = $CustomFieldId
-        assigned_to_id  = $AssignedToId
+    }
+    $targetLabel = 'organization (global)'
+    if (-not [string]::IsNullOrWhiteSpace($AssignedToId)) {
+        $body['assigned_to_id'] = $AssignedToId
+        $targetLabel = "'$AssignedToId'"
     }
     if ($Force) { $body['force'] = $true }
-    if ($PSCmdlet.ShouldProcess("Custom field value '$CustomFieldId' on '$AssignedToId'", 'DELETE /custom-field-values')) {
+    if ($PSCmdlet.ShouldProcess("Custom field value '$CustomFieldId' on $targetLabel", 'DELETE /custom-field-values')) {
         return Invoke-LevelApiRequest -Method 'DELETE' -Path '/custom-field-values' -Body $body
     }
 }
 
 # --- Devices ---
 function Get-LevelDevice {
+    <#
+    .SYNOPSIS
+        Retrieves one or more devices from Level.io REST API v2.
+    .DESCRIPTION
+        WARNING (F-10): Specifying -Include 'recovery_keys' returns plaintext BitLocker
+        or FileVault recovery passwords. Handle responses as sensitive secrets and avoid
+        logging them or exposing them to LLM/MCP contexts.
+    #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $false)][string]$Id,
@@ -582,7 +757,10 @@ function Get-LevelDevice {
         [Parameter(Mandatory = $false)]
         [ValidateSet('operating_system', 'cpus', 'memory', 'disks', 'recovery_keys', 'network_interfaces', 'motherboard', 'security')]
         [string[]]$Include,
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
     $q = @{}
@@ -601,7 +779,11 @@ function Get-LevelDevice {
     if ($TagId) { $q['tag_id'] = $TagId }
     if ($Hostname) { $q['hostname'] = $Hostname }
     if ($SerialNumber) { $q['serial_number'] = $SerialNumber }
-    return Get-LevelPagedList -Path '/devices' -Query $q -Limit $Limit
+    $pagedParams = @{ Path = '/devices'; Query = $q; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 function Update-LevelDevice {
@@ -610,15 +792,25 @@ function Update-LevelDevice {
         [Parameter(Mandatory = $true)][string]$Id,
         [Parameter(Mandatory = $false)][string]$Name,
         [Parameter(Mandatory = $false)][AllowEmptyString()][string]$Notes,
-        [Parameter(Mandatory = $false)][string]$GroupId
+        [Parameter(Mandatory = $false)][string]$GroupId,
+        [Parameter(Mandatory = $false)][switch]$ClearGroup
     )
+
+    if ($PSBoundParameters.ContainsKey('GroupId') -and $ClearGroup) {
+        throw 'Cannot specify both -GroupId and -ClearGroup.'
+    }
 
     $body = @{}
     if ($PSBoundParameters.ContainsKey('Name')) { $body['name'] = $Name }
     if ($PSBoundParameters.ContainsKey('Notes')) { $body['notes'] = $Notes }
-    if ($PSBoundParameters.ContainsKey('GroupId')) { $body['group_id'] = $GroupId }
+    if ($ClearGroup) {
+        $body['group_id'] = $null
+    }
+    elseif ($PSBoundParameters.ContainsKey('GroupId')) {
+        $body['group_id'] = $GroupId
+    }
     if ($body.Count -eq 0) {
-        throw 'Specify at least one of -Name, -Notes, or -GroupId.'
+        throw 'Specify at least one of -Name, -Notes, -GroupId, or -ClearGroup.'
     }
 
     $path = '/devices/' + [Uri]::EscapeDataString($Id)
@@ -645,7 +837,10 @@ function Get-LevelGroup {
     param(
         [Parameter(Mandatory = $false)][string]$Id,
         [Parameter(Mandatory = $false)][string]$ParentId,
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
@@ -654,7 +849,11 @@ function Get-LevelGroup {
 
     $q = @{}
     if ($ParentId) { $q['parent_id'] = $ParentId }
-    return Get-LevelPagedList -Path '/groups' -Query $q -Limit $Limit
+    $pagedParams = @{ Path = '/groups'; Query = $q; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 function New-LevelGroup {
@@ -676,14 +875,24 @@ function Update-LevelGroup {
     param(
         [Parameter(Mandatory = $true)][string]$Id,
         [Parameter(Mandatory = $false)][string]$Name,
-        [Parameter(Mandatory = $false)][string]$ParentId
+        [Parameter(Mandatory = $false)][string]$ParentId,
+        [Parameter(Mandatory = $false)][switch]$RootGroup
     )
+
+    if ($PSBoundParameters.ContainsKey('ParentId') -and $RootGroup) {
+        throw 'Cannot specify both -ParentId and -RootGroup.'
+    }
 
     $body = @{}
     if ($PSBoundParameters.ContainsKey('Name')) { $body['name'] = $Name }
-    if ($PSBoundParameters.ContainsKey('ParentId')) { $body['parent_id'] = $ParentId }
+    if ($RootGroup) {
+        $body['parent_id'] = $null
+    }
+    elseif ($PSBoundParameters.ContainsKey('ParentId')) {
+        $body['parent_id'] = $ParentId
+    }
     if ($body.Count -eq 0) {
-        throw 'Specify at least -Name or -ParentId.'
+        throw 'Specify at least one of -Name, -ParentId, or -RootGroup.'
     }
 
     $path = '/groups/' + [Uri]::EscapeDataString($Id)
@@ -736,7 +945,10 @@ function Get-LevelTag {
     param(
         [Parameter(Mandatory = $false)][string]$Id,
         [Parameter(Mandatory = $false)][string]$DeviceId,
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
@@ -745,7 +957,11 @@ function Get-LevelTag {
 
     $q = @{}
     if ($DeviceId) { $q['device_id'] = $DeviceId }
-    return Get-LevelPagedList -Path '/tags' -Query $q -Limit $Limit
+    $pagedParams = @{ Path = '/tags'; Query = $q; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 function New-LevelTag {
@@ -818,7 +1034,10 @@ function Get-LevelUpdate {
         [Parameter(Mandatory = $false)][string]$DeviceId,
         [Parameter(Mandatory = $false)][string]$Status,
         [Parameter(Mandatory = $false)][string]$Category,
-        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
+        [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
+        [Parameter(Mandatory = $false)][string]$EndingBefore
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
@@ -829,7 +1048,11 @@ function Get-LevelUpdate {
     if ($DeviceId) { $q['device_id'] = $DeviceId }
     if ($Status) { $q['status'] = $Status }
     if ($Category) { $q['category'] = $Category }
-    return Get-LevelPagedList -Path '/updates' -Query $q -Limit $Limit
+    $pagedParams = @{ Path = '/updates'; Query = $q; Limit = $Limit }
+    if ($PSBoundParameters.ContainsKey('MaxPages')) { $pagedParams['MaxPages'] = $MaxPages }
+    if ($PSBoundParameters.ContainsKey('TotalLimit')) { $pagedParams['TotalLimit'] = $TotalLimit }
+    if (-not [string]::IsNullOrWhiteSpace($EndingBefore)) { $pagedParams['EndingBefore'] = $EndingBefore }
+    return Get-LevelPagedList @pagedParams
 }
 
 # --- Webhooks ---
@@ -845,6 +1068,7 @@ function Test-LevelWebhookSignature {
         [string]$RawBody,
 
         [Parameter(Mandatory = $true, ParameterSetName = 'ByteBody')]
+        [AllowEmptyCollection()]
         [byte[]]$RawBodyBytes,
 
         [Parameter(Mandatory = $true)]
@@ -860,11 +1084,14 @@ function Test-LevelWebhookSignature {
     }
 
     $utf8NoBom = New-Object System.Text.UTF8Encoding ($false)
-    $bodyBytes = if ($PSCmdlet.ParameterSetName -eq 'ByteBody') {
-        $RawBodyBytes
+    [byte[]]$bodyBytes = @()
+    if ($PSCmdlet.ParameterSetName -eq 'ByteBody') {
+        if ($null -ne $RawBodyBytes) {
+            $bodyBytes = $RawBodyBytes
+        }
     }
     else {
-        $utf8NoBom.GetBytes($RawBody)
+        $bodyBytes = $utf8NoBom.GetBytes($RawBody)
     }
 
     $plainSecret = $null
