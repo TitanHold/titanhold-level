@@ -230,12 +230,13 @@ try {
                 [switch]$AllowInsecureLoopback
             )
             $script:TestCalls.Add([pscustomobject]@{
-                    Method          = $Method
-                    Path            = $Path
-                    Query           = $Query
-                    Body            = $Body
-                    Unauthenticated = [bool]$Unauthenticated
-                    BaseUrl         = $BaseUrl
+                    Method                = $Method
+                    Path                  = $Path
+                    Query                 = $Query
+                    Body                  = $Body
+                    Unauthenticated       = [bool]$Unauthenticated
+                    BaseUrl               = $BaseUrl
+                    AllowInsecureLoopback = [bool]$AllowInsecureLoopback
                 })
             if ($Path -eq '/devices' -and $Method -eq 'GET') {
                 $script:TestState.PageCalls++
