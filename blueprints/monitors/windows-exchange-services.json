@@ -1,0 +1,42 @@
+{
+  "id": "windows-exchange-services",
+  "kind": "monitor_policy",
+  "name": "Windows Exchange Server Service Monitoring",
+  "description": "Monitors core Microsoft Exchange Server Windows services and recent storage/application errors.",
+  "version": "1.0.0",
+  "status": "reference",
+  "platforms": ["windows"],
+  "tags": ["windows-server", "exchange", "monitoring"],
+  "spec": {
+    "target_tags": ["exchange-server"],
+    "checks": [
+      {
+        "metric": "windows_service_running",
+        "services": [
+          "MSExchangeADTopology",
+          "MSExchangeIS",
+          "MSExchangeTransport",
+          "MSExchangeFrontEndTransport",
+          "MSExchangeRPC",
+          "MSExchangeMailboxAssistants",
+          "W3SVC"
+        ],
+        "auto_resolve": true,
+        "remediation_ref": "scripts/windows/remediation/Repair-WindowsService.ps1"
+      },
+      {
+        "name": "exchange_app_errors",
+        "script_ref": "scripts/windows/diagnostics/Get-EventLogErrors.ps1",
+        "parameters": { "LogName": "Application", "HoursBack": 1, "MaxEvents": 20 },
+        "interval_minutes": 60,
+        "alert_on_exit_code_nonzero": true
+      }
+    ]
+  },
+  "ui_setup_steps": [
+    "Apply the exchange-server tag exclusively to Microsoft Exchange hosts.",
+    "Verify installed service names match your Exchange version before enabling alerts.",
+    "Attach auto-remediation only to safe services after testing in a maintenance window."
+  ],
+  "last_reviewed": "2026-12-21"
+}

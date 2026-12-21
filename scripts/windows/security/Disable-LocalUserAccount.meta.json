@@ -1,0 +1,47 @@
+{
+  "id": "disable-local-user-account",
+  "name": "Disable Local User Account",
+  "description": "Safely disables a local Windows user account (protecting built-in system accounts) and optionally removes it from Administrators.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Disable-LocalUserAccount.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "UserName",
+      "type": "string",
+      "required": true,
+      "default": null,
+      "description": "Local Windows username to disable."
+    },
+    {
+      "name": "RemoveFromAdministrators",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Also remove user SID from local Administrators (S-1-5-32-544)."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Inspect account enabled state without modifying it."
+    }
+  ],
+  "exit_codes": {
+    "0": "Account disabled (or dry-run succeeded)",
+    "1": "Protected/invalid account name or operation error",
+    "2": "Local user account not found"
+  },
+  "tags": ["security", "offboarding", "local-users", "remediation"],
+  "references": ["https://level.io/library/scripts/script-windows-delete-disable-users"],
+  "last_reviewed": "2026-12-21"
+}

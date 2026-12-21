@@ -1,0 +1,40 @@
+{
+  "id": "install-winget-package",
+  "name": "Install WinGet Package",
+  "description": "Resolves winget.exe under LOCAL SYSTEM and installs a validated exact package ID silently in machine scope.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "software",
+  "script_path": "scripts/windows/software/Install-WingetPackage.ps1",
+  "run_as": "system",
+  "timeout_seconds": 300,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": true,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "PackageId",
+      "type": "string",
+      "required": true,
+      "default": null,
+      "description": "Exact WinGet package ID (e.g., 7zip.7zip)."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Validate package ID and locate winget.exe without installing."
+    }
+  ],
+  "exit_codes": {
+    "0": "Install succeeded (or dry-run succeeded)",
+    "1": "Invalid PackageId or WinGet returned non-zero",
+    "2": "winget.exe unavailable"
+  },
+  "tags": ["software", "winget", "deployment", "system-context"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

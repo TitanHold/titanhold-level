@@ -1,0 +1,44 @@
+{
+  "id": "windows-mfa-and-security-center",
+  "kind": "monitor_policy",
+  "name": "Windows Security Posture & Compliance Monitoring",
+  "description": "Tracks BitLocker recovery protector readiness, Defender health, PowerShell logging, and credential filename hygiene.",
+  "version": "1.0.0",
+  "status": "reference",
+  "platforms": ["windows"],
+  "tags": ["security", "compliance", "bitlocker", "defender"],
+  "spec": {
+    "target_tags": ["managed-windows"],
+    "checks": [
+      {
+        "name": "bitlocker_recovery_status",
+        "script_ref": "scripts/windows/security/Get-BitLockerRecoveryStatus.ps1",
+        "interval_minutes": 1440,
+        "alert_on_exit_code_nonzero": true
+      },
+      {
+        "name": "security_posture_snapshot",
+        "script_ref": "scripts/windows/security/Get-SecurityPosture.ps1",
+        "interval_minutes": 1440
+      },
+      {
+        "name": "powershell_logging_audit",
+        "script_ref": "scripts/windows/security/Get-PowerShellLoggingStatus.ps1",
+        "interval_minutes": 1440
+      },
+      {
+        "name": "exposed_credential_filenames",
+        "script_ref": "scripts/windows/security/Find-ExposedCredentialFile.ps1",
+        "interval_minutes": 1440,
+        "alert_on_exit_code_nonzero": true
+      }
+    ],
+    "notes": "For Windows MFA enforcement checks (e.g., Entra/Duo/Windows Hello), verify the exact MFA provider check required by your tenant."
+  },
+  "ui_setup_steps": [
+    "Upload the referenced security audit scripts to the Level.io Script Library.",
+    "Create a daily Monitor Policy targeting managed-windows.",
+    "Tune alert routing for Find-ExposedCredentialFile.ps1 so detections go to security triage rather than noisy email floods."
+  ],
+  "last_reviewed": "2026-12-21"
+}

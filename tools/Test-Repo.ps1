@@ -105,6 +105,56 @@ if ($exported.Count -ne 35) {
 Disconnect-LevelApi
 Write-Output "LevelRmm offline unit checks completed ($($exported.Count) functions exported)."
 
+# 2b. Verify clean-room LevelScriptHelpers (Tag-Gate + Lockfile)
+. (Join-Path -Path $repoRoot -ChildPath 'tools\LevelScriptHelpers.ps1')
+
+if ((Resolve-LevelTagGate -DeviceTag @()).Action -ne 'skip') {
+    $failures.Add('Resolve-LevelTagGate unverified default did not return skip.')
+}
+if ((Resolve-LevelTagGate -DeviceTag @('script-block')).Action -ne 'skip') {
+    $failures.Add('Resolve-LevelTagGate block tag did not return skip.')
+}
+if ((Resolve-LevelTagGate -DeviceTag @('script-allow', 'script-block')).GlobalState -ne 'freeze') {
+    $failures.Add('Resolve-LevelTagGate allow+block did not enter freeze.')
+}
+$pinTest = Resolve-LevelTagGate -DeviceTag @('script-allow', '7zip:install', '7zip:remove', '7zip:reinstall', '7zip:pin') -SoftwareKey '7zip' -FallbackPolicy 'install'
+if ($pinTest.Action -ne 'pin') {
+    $failures.Add("Resolve-LevelTagGate pin priority failed (got $($pinTest.Action)).")
+}
+$reinstTest = Resolve-LevelTagGate -DeviceTag @('script-allow', '7zip:install', '7zip:remove', '7zip:reinstall') -SoftwareKey '7zip' -FallbackPolicy 'install'
+if ($reinstTest.Action -ne 'reinstall' -or $reinstTest.TransientTagToRemove -ne '7zip:reinstall') {
+    $failures.Add('Resolve-LevelTagGate reinstall override failed.')
+}
+$fallbackTest = Resolve-LevelTagGate -DeviceTag @('script-allow') -SoftwareKey '7zip' -FallbackPolicy 'install'
+if ($fallbackTest.Action -ne 'install') {
+    $failures.Add('Resolve-LevelTagGate fallback policy failed.')
+}
+
+$tmpLockDir = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ('levelioscripts-locktest-' + [Guid]::NewGuid().ToString('N'))
+try {
+    $lockRun = Invoke-WithLevelScriptLock -LockName 'unit-test' -LockDirectory $tmpLockDir -ScriptBlock { 'locked-ok' }
+    if (-not $lockRun.Acquired -or $lockRun.Result -ne 'locked-ok') {
+        $failures.Add('Invoke-WithLevelScriptLock failed normal acquisition.')
+    }
+    if (Test-Path -LiteralPath $lockRun.LockPath) {
+        $failures.Add('Invoke-WithLevelScriptLock left lockfile behind after completion.')
+    }
+
+    # Pre-create active lock owned by current PID -> must fail to acquire
+    [IO.File]::WriteAllText($lockRun.LockPath, ('{"pid":' + $PID + '}'), (New-Object System.Text.UTF8Encoding ($false)))
+    $blockedRun = Invoke-WithLevelScriptLock -LockName 'unit-test' -LockDirectory $tmpLockDir -ScriptBlock { 'should-not-run' }
+    if ($blockedRun.Acquired) {
+        $failures.Add('Invoke-WithLevelScriptLock acquired an active lock owned by a live PID.')
+    }
+    Remove-Item -LiteralPath $lockRun.LockPath -Force -ErrorAction SilentlyContinue
+}
+finally {
+    if (Test-Path -LiteralPath $tmpLockDir) {
+        Remove-Item -LiteralPath $tmpLockDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+Write-Output 'LevelScriptHelpers offline unit checks completed.'
+
 # 3. Optional/CI PSScriptAnalyzer check
 $settingsPath = Join-Path -Path $repoRoot -ChildPath 'PSScriptAnalyzerSettings.psd1'
 $analyzer = Get-Module -ListAvailable -Name 'PSScriptAnalyzer'
