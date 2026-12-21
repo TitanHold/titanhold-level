@@ -36,7 +36,11 @@ try {
     else {
         $exportsRoot = [IO.Path]::GetFullPath((Join-Path -Path $repoRoot -ChildPath 'exports'))
         $exportsPrefix = $exportsRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-        $resolvedOut = [IO.Path]::GetFullPath($OutputPath)
+        $resolvedOut = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
+        $parentDir = Split-Path -Path $resolvedOut -Parent
+        if (-not [string]::IsNullOrWhiteSpace($parentDir) -and -not (Test-Path -LiteralPath $parentDir -PathType Container)) {
+            $null = New-Item -ItemType Directory -Path $parentDir -Force
+        }
         if (-not $resolvedOut.StartsWith($exportsPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
             Write-Warning "OutputPath '$resolvedOut' is outside gitignored exports/; ensure exported device data is not committed to git."
         }

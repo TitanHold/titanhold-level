@@ -65,7 +65,7 @@ try {
                     $subjectUser = [string]$ev.Properties[1].Value
                 }
             }
-            if ($sid -match '^S-1-5-(18|19|20)$|^S-1-5-(90|96)-' -or $subjectUser -match '\$$') {
+            if ($sid -match '^S-1-5-(18|19|20)$|^S-1-5-(80|82|83|90|96)-' -or $subjectUser -match '\$$') {
                 $filteredSystemCount++
                 continue
             }

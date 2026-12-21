@@ -96,7 +96,7 @@ function Get-NonReparseMatchingFile {
 }
 
 try {
-    $namePattern = '(?i)\b(passwords?|passwds?|logins?|credentials?|creds?|secrets?|api[_\-]?keys?|recovery[_\-]?keys?)\b'
+    $namePattern = '(?i)(?<![A-Za-z0-9])(passwords?|passwds?|logins?|credentials?|creds?|secrets?|api[_\-]?keys?|recovery[_\-]?keys?)(?![A-Za-z0-9])'
     $allowedExts = @('.txt', '.csv', '.doc', '.docx', '.xls', '.xlsx', '.pdf', '.md', '.rtf', '.kdb', '.json', '.ini')
     $subFolders = @('Desktop', 'Documents', 'Downloads')
     $usersRoot = Join-Path -Path $env:SystemDrive -ChildPath 'Users'

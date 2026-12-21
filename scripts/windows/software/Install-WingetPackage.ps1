@@ -94,7 +94,7 @@ try {
         $out = $out.Substring($out.Length - 1500)
     }
 
-    # 0x8A15002B (-1978335189) = already installed; 0x8A150061 (-1978335135) = no applicable update / already installed
+    # 0x8A15002B (-1978335189) = UPDATE_NOT_APPLICABLE (no applicable update); 0x8A150061 (-1978335135) = PACKAGE_ALREADY_INSTALLED
     $alreadyInstalledCodes = @(-1978335189, -1978335135)
     $status = if ($code -eq 0) {
         'installed'

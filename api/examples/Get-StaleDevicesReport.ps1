@@ -34,7 +34,7 @@ try {
             continue
         }
         $seenDto = [DateTimeOffset]::MinValue
-        if ([DateTimeOffset]::TryParse([string]$seenProp.Value, [ref]$seenDto) -and $seenDto.UtcDateTime -lt $cutoff) {
+        if ([DateTimeOffset]::TryParse([string]$seenProp.Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$seenDto) -and $seenDto.UtcDateTime -lt $cutoff) {
             $stale.Add([pscustomobject]@{
                     id           = $d.id
                     hostname     = $d.hostname

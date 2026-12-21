@@ -76,16 +76,28 @@ try {
         $out = $out.Substring($out.Length - 2000)
     }
 
+    # 0x8A15002B (-1978335189) = UPDATE_NOT_APPLICABLE (all packages up to date)
+    $status = if ($code -eq 0) {
+        'completed'
+    }
+    elseif ($code -eq -1978335189) {
+        'up_to_date'
+    }
+    else {
+        'failed'
+    }
+
     [ordered]@{
         timestamp        = (Get-Date).ToUniversalTime().ToString('o')
         hostname         = $env:COMPUTERNAME
         winget_path      = $winget
         dry_run          = [bool]$DryRun
         winget_exit_code = $code
+        status           = $status
         output_tail      = $out
     } | ConvertTo-Json -Depth 4 -Compress
 
-    if ($code -eq 0) {
+    if ($code -eq 0 -or $code -eq -1978335189) {
         exit 0
     }
     exit 1

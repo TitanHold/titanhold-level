@@ -1,8 +1,8 @@
 {
   "id": "get-time-sync-status",
   "name": "Get Time Sync Status",
-  "description": "Checks Windows Time service health, timezone, active NTP source, stratum, and last successful sync timestamp.",
-  "version": "1.0.0",
+  "description": "Checks Windows Time service health, timezone, active NTP source, stratum, and last successful sync timestamp (w32tm text parsing expects English OS output).",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "diagnostics",
