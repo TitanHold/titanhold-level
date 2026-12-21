@@ -1,0 +1,55 @@
+{
+  "id": "tag-gate-schema",
+  "kind": "custom_fields",
+  "name": "Tag-Gate Policy & Custom Fields Schema",
+  "description": "Clean-room global allow/block/freeze tag convention paired with group-level software policy fallback custom fields.",
+  "version": "1.0.0",
+  "status": "reference",
+  "platforms": ["windows"],
+  "tags": ["tag-gate", "governance", "custom-fields", "automation"],
+  "spec": {
+    "global_tags": [
+      { "tag": "script-allow", "meaning": "Device opted in to automated remediation/deployment scripts." },
+      { "tag": "script-block", "meaning": "Device excluded from all automated scripts (unless combined with script-allow for freeze/audit)." }
+    ],
+    "per_software_override_suffixes": [":pin", ":reinstall", ":remove", ":install"],
+    "priority_order": ["pin", "reinstall", "remove", "install", "custom_field_fallback"],
+    "fields": [
+      {
+        "name": "policy_winget_baseline",
+        "type": "text",
+        "default_scope": "group",
+        "admin_only": false,
+        "allowed_values_note": "One of: none, install, remove, pin."
+      },
+      {
+        "name": "policy_laps_enabled",
+        "type": "boolean",
+        "default_scope": "group",
+        "admin_only": false,
+        "description": "Controls whether Windows LAPS policy automation applies to the group."
+      },
+      {
+        "name": "allowed_remote_tools",
+        "type": "text",
+        "default_scope": "organization",
+        "admin_only": false,
+        "description": "Comma-separated allowlist passed to Find-RemoteAccessTools.ps1."
+      },
+      {
+        "name": "allowed_dns_servers",
+        "type": "text",
+        "default_scope": "group",
+        "admin_only": false,
+        "description": "Comma-separated approved DNS server IPs passed to Get-DnsServers.ps1."
+      }
+    ]
+  },
+  "ui_setup_steps": [
+    "Create global tags script-allow and script-block in Level.io.",
+    "Create each custom field above under Workspace -> Custom Fields at the listed scope.",
+    "Pair with Resolve-LevelTagGate from tools/LevelScriptHelpers.ps1 when writing policy-enforcing scripts.",
+    "Keep unverified new devices untagged until ready to opt into automation (safe default = skip)."
+  ],
+  "last_reviewed": "2026-12-21"
+}

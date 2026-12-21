@@ -1,0 +1,25 @@
+{
+  "id": "get-bitlocker-recovery-status",
+  "name": "Get BitLocker Recovery Status",
+  "description": "Checks BitLocker protection status and recovery-protector presence across volumes without exposing plaintext recovery keys.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Get-BitLockerRecoveryStatus.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [],
+  "exit_codes": {
+    "0": "OS volume protected with a RecoveryPassword protector",
+    "1": "OS volume unprotected, missing RecoveryPassword protector, or access denied",
+    "2": "BitLocker PowerShell cmdlets unavailable"
+  },
+  "tags": ["security", "bitlocker", "encryption", "audit"],
+  "references": ["https://github.com/amidaware/community-scripts"],
+  "last_reviewed": "2026-12-21"
+}

@@ -9,7 +9,9 @@ Private internal operations repository for everything **Level.io RMM**: Windows 
 ├── AGENTS.md                        # Always-on repository rules for coding agents
 ├── .agents/skills/                  # On-demand skills (script authoring, API/blueprints, knowledge)
 ├── api/
-│   ├── LevelRmm/                    # PowerShell 5.1 & 7+ API v2 & webhook HMAC module
+│   ├── LevelRmm/                    # PowerShell 5.1 & 7+ API v2 (35 functions) & webhook HMAC module
+│   ├── schema/                      # Pinned Level.io OpenAPI v2 JSON reference
+│   ├── mcp/                         # Evaluation & setup guide for pbozzay/level-mcp (MIT)
 │   └── examples/                    # Device export & alert report helpers (outputs to exports/)
 ├── blueprints/
 │   ├── automations/                 # Declarative automation specs

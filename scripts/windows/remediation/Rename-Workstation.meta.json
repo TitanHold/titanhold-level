@@ -1,0 +1,39 @@
+{
+  "id": "rename-workstation",
+  "name": "Rename Workstation",
+  "description": "Validates NetBIOS naming rules and renames a Windows workstation without forcing an immediate reboot.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "remediation",
+  "script_path": "scripts/windows/remediation/Rename-Workstation.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": true,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "NewName",
+      "type": "string",
+      "required": true,
+      "default": null,
+      "description": "New computer name (1-15 alphanumeric/hyphen characters, not all numeric)."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Validate name and preview rename without applying."
+    }
+  ],
+  "exit_codes": {
+    "0": "Already named, dry-run succeeded, or rename queued pending reboot",
+    "1": "Invalid name or Rename-Computer failed"
+  },
+  "tags": ["remediation", "rename", "onboarding", "windows"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

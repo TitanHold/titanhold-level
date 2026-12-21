@@ -1,0 +1,46 @@
+{
+  "id": "clear-stale-user-profile",
+  "name": "Clear Stale User Profiles",
+  "description": "Audits or removes unloaded, non-special Windows user profiles older than MinAgeDays using native Win32_UserProfile CIM objects.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "maintenance",
+  "script_path": "scripts/windows/maintenance/Clear-StaleUserProfile.ps1",
+  "run_as": "system",
+  "timeout_seconds": 300,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "MinAgeDays",
+      "type": "integer",
+      "required": false,
+      "default": 90,
+      "description": "Minimum days since LastUseTime before a profile is eligible (min: 7)."
+    },
+    {
+      "name": "ExcludeName",
+      "type": "string",
+      "required": false,
+      "default": "",
+      "description": "Comma-separated profile folder names to protect in addition to built-in exclusions."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "List matching stale profiles without removing them."
+    }
+  ],
+  "exit_codes": {
+    "0": "Audit or cleanup succeeded without deletion failures",
+    "1": "One or more profile removals failed or query threw an error"
+  },
+  "tags": ["maintenance", "disk-space", "profiles", "cleanup"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

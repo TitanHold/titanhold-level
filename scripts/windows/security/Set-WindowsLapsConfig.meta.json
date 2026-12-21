@@ -1,0 +1,60 @@
+{
+  "id": "set-windows-laps-config",
+  "name": "Set Windows LAPS Config",
+  "description": "Audits or configures native Windows LAPS registry policies (Entra ID or AD backup) and runs Invoke-LapsPolicyProcessing when available.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Set-WindowsLapsConfig.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "PasswordLength",
+      "type": "integer",
+      "required": false,
+      "default": 20,
+      "description": "LAPS password length (8-64)."
+    },
+    {
+      "name": "PasswordAgeDays",
+      "type": "integer",
+      "required": false,
+      "default": 30,
+      "description": "Password rotation interval in days (1-365)."
+    },
+    {
+      "name": "BackupDirectory",
+      "type": "integer",
+      "required": false,
+      "default": 1,
+      "description": "1 = Microsoft Entra ID, 2 = Active Directory."
+    },
+    {
+      "name": "AdministratorAccountName",
+      "type": "string",
+      "required": false,
+      "default": "",
+      "description": "Optional managed local administrator account name."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Inspect current LAPS settings and Entra join status without changing registry."
+    }
+  ],
+  "exit_codes": {
+    "0": "LAPS policy configured (or dry-run succeeded)",
+    "1": "Invalid input or policy application error"
+  },
+  "tags": ["security", "laps", "entra-id", "hardening"],
+  "references": ["https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-overview"],
+  "last_reviewed": "2026-12-21"
+}

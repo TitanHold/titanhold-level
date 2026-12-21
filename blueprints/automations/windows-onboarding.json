@@ -1,0 +1,82 @@
+{
+  "id": "windows-onboarding",
+  "kind": "automation",
+  "name": "Windows Device Onboarding Pipeline",
+  "description": "Multi-step onboarding pipeline that inventories new Windows devices, creates a restore point, checks Win11/security/SMART readiness, and applies the managed-windows tag.",
+  "version": "1.0.0",
+  "status": "reference",
+  "platforms": ["windows"],
+  "tags": ["onboarding", "windows", "baseline"],
+  "spec": {
+    "trigger": {
+      "type": "new_device_or_tag",
+      "tag": "setup-new-device",
+      "conditions": {
+        "os": ["windows"],
+        "status": "online"
+      }
+    },
+    "actions": [
+      {
+        "order": 1,
+        "type": "run_script",
+        "script_ref": "scripts/windows/inventory/Get-DeviceSummary.ps1",
+        "run_as": "system",
+        "timeout_seconds": 60,
+        "assign_output_to": "onboarding_summary"
+      },
+      {
+        "order": 2,
+        "type": "run_script",
+        "script_ref": "scripts/windows/maintenance/New-SystemRestorePoint.ps1",
+        "run_as": "system",
+        "timeout_seconds": 120,
+        "parameters": { "Description": "Level.io Initial Onboarding" }
+      },
+      {
+        "order": 3,
+        "type": "run_script",
+        "script_ref": "scripts/windows/diagnostics/Get-DiskHealthSmart.ps1",
+        "run_as": "system",
+        "timeout_seconds": 60
+      },
+      {
+        "order": 4,
+        "type": "run_script",
+        "script_ref": "scripts/windows/diagnostics/Test-Win11Readiness.ps1",
+        "run_as": "system",
+        "timeout_seconds": 60
+      },
+      {
+        "order": 5,
+        "type": "run_script",
+        "script_ref": "scripts/windows/security/Get-SecurityPosture.ps1",
+        "run_as": "system",
+        "timeout_seconds": 60
+      },
+      {
+        "order": 6,
+        "type": "set_custom_field",
+        "field_name": "last_inventory_utc",
+        "value_template": "{{level_time}}"
+      },
+      {
+        "order": 7,
+        "type": "add_tag",
+        "tag": "managed-windows"
+      },
+      {
+        "order": 8,
+        "type": "remove_tag",
+        "tag": "setup-new-device"
+      }
+    ]
+  },
+  "ui_setup_steps": [
+    "Upload the referenced inventory, restore point, SMART, Win11 readiness, and security posture scripts.",
+    "Ensure tags setup-new-device and managed-windows exist, plus custom field last_inventory_utc.",
+    "Create the onboarding Automation triggered when setup-new-device is applied (or on New Device Detected filtered to Windows).",
+    "Test on a single lab VM before attaching to client onboarding groups."
+  ],
+  "last_reviewed": "2026-12-21"
+}
