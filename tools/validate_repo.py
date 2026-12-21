@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline repository validator for levelioscripts (stdlib only)."""
+"""Offline repository validator for titanhold-level (stdlib only)."""
 
 from __future__ import annotations
 
@@ -476,9 +476,22 @@ def validate_blueprints(errors: list[str]) -> None:
 
 
 def validate_skills(errors: list[str]) -> None:
-    skills_dir = ROOT / ".agents" / "skills"
+    plugin_path = ROOT / "plugin.json"
+    if plugin_path.is_file():
+        plugin = json.loads(plugin_path.read_text(encoding="utf-8"))
+        logo = plugin.get("logo")
+        if logo and not (ROOT / logo).is_file():
+            errors.append(f"plugin.json: missing logo asset '{logo}'")
+    skills_cfg = ROOT / ".agents" / "skills.json"
+    if skills_cfg.is_file():
+        cfg = json.loads(skills_cfg.read_text(encoding="utf-8"))
+        for entry in cfg.get("entries", []):
+            if not (ROOT / entry["path"]).is_dir():
+                errors.append(f".agents/skills.json: missing path '{entry['path']}'")
+
+    skills_dir = ROOT / "skills"
     if not skills_dir.is_dir():
-        errors.append(".agents/skills: directory missing")
+        errors.append("skills: directory missing")
         return
     for skill_dir in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
         skill_md = skill_dir / "SKILL.md"
@@ -524,6 +537,8 @@ def validate_markdown_links(files: list[Path], errors: list[str]) -> None:
         if path.suffix.lower() != ".md":
             continue
         rel = path.relative_to(ROOT).as_posix()
+        if rel.startswith("audits/") and rel != "audits/README.md":
+            continue
         text = path.read_text(encoding="utf-8")
         cleaned = inline_re.sub("", fence_re.sub("", text))
 

@@ -1,6 +1,6 @@
 # API, Webhooks & Blueprints (Human Guide)
 
-Human equivalent of `.agents/skills/level-api-and-blueprints/SKILL.md`.
+Human equivalent of `skills/level-api-and-blueprints/SKILL.md`.
 
 ## 1. Using the Level.io REST API v2 CLI
 

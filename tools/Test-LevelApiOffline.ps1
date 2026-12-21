@@ -134,7 +134,7 @@ if ($exportsExisted) {
     }
 }
 
-$tmpDir = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ('levelioscripts-mockapi-' + [Guid]::NewGuid().ToString('N'))
+$tmpDir = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ('titanhold-level-mockapi-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $tmpDir -Force
 $readyFile = Join-Path -Path $tmpDir -ChildPath 'ready.json'
 $proc = $null

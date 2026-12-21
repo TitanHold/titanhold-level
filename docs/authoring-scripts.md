@@ -1,6 +1,6 @@
 # Authoring Endpoint Scripts (Human Guide)
 
-Human equivalent of `.agents/skills/level-script-author/SKILL.md`.
+Human equivalent of `skills/level-script-author/SKILL.md`.
 
 ## Quick Start (Scaffolder)
 

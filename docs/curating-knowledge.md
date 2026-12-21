@@ -1,6 +1,6 @@
 # Curating Knowledge & Gotchas (Human Guide)
 
-Human equivalent of `.agents/skills/level-knowledge-curator/SKILL.md`.
+Human equivalent of `skills/level-knowledge-curator/SKILL.md`.
 
 ## Standards for `knowledge/`
 

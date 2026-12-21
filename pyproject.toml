@@ -1,0 +1,11 @@
+[project]
+name = "titanhold-level"
+version = "0.1.0"
+description = "Private internal repository for Level.io RMM PowerShell scripts, REST API v2 tooling, blueprints, knowledge base, and Antigravity skills."
+readme = "README.md"
+license = { text = "Proprietary - Internal Operations" }
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv]
+package = false

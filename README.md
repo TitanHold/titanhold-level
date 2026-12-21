@@ -7,7 +7,7 @@ Private internal operations repository for everything **Level.io RMM**: Windows 
 ## Start Here
 
 - **Humans**: Read [docs/README.md](./docs/README.md), [CONTRIBUTING.md](./CONTRIBUTING.md), [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md), and the auto-generated [docs/CATALOG.md](./docs/CATALOG.md).
-- **AI Agents**: Read [AGENTS.md](./AGENTS.md) and `.agents/skills/*/SKILL.md`.
+- **AI Agents**: Read [AGENTS.md](./AGENTS.md), [rules/AGENTS.md](./rules/AGENTS.md), and `skills/*/SKILL.md`.
 - **Knowledge Base**: Read [knowledge/README.md](./knowledge/README.md) (12 verified docs covering lifecycle, scripting, osquery, patching, API/webhooks, RBAC, troubleshooting, glossary, and gotchas).
 
 ## Structure
@@ -17,7 +17,13 @@ Private internal operations repository for everything **Level.io RMM**: Windows 
 ├── AGENTS.md                        # Always-on rules for coding agents
 ├── CONTRIBUTING.md                  # Human-facing mirror of AGENTS.md
 ├── THIRD_PARTY_NOTICES.md           # Third-party license attributions & OpenAPI reference
-├── .agents/skills/                  # On-demand skills (script authoring, API/blueprints, knowledge)
+├── plugin.json                      # Antigravity plugin manifest (installable as a bundle)
+├── assets/logo.svg                  # Square plugin icon (transparent background)
+├── .agents/skills.json              # Exposes top-level skills/ in workspace mode
+├── rules/AGENTS.md                  # Plugin-scoped always-on safety rules
+├── skills/                          # On-demand skills (script authoring, API/blueprints, knowledge)
+├── pyproject.toml + uv.lock         # uv run --offline (Python 3.11+ stdlib-first)
+├── tests/                           # Offline structure & plugin manifest unittest suite
 ├── docs/                            # Human guides + auto-generated CATALOG.md
 ├── api/
 │   ├── LevelRmm/                    # PowerShell 5.1 & 7+ API v2 module (35 functions) & webhook HMAC
