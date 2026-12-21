@@ -243,6 +243,7 @@ def validate_scripts_tree(errors: list[str]) -> None:
     scripts_dir = ROOT / "scripts"
     ps1_files = sorted(scripts_dir.rglob("*.ps1"))
     meta_files = sorted(scripts_dir.rglob("*.meta.json"))
+    seen_ids: dict[str, str] = {}
 
     ps1_stems = {p.with_suffix("").relative_to(ROOT).as_posix() for p in ps1_files}
     meta_stems = {
@@ -266,6 +267,12 @@ def validate_scripts_tree(errors: list[str]) -> None:
             errors.append(f"{rel}: root JSON value must be an object")
             continue
         validate_script_meta(rel, data, errors)
+        sid = data.get("id")
+        if isinstance(sid, str):
+            if sid in seen_ids:
+                errors.append(f"{rel}: duplicate script id '{sid}' (also in {seen_ids[sid]})")
+            else:
+                seen_ids[sid] = rel
 
 
 def validate_blueprints(errors: list[str]) -> None:
@@ -286,6 +293,8 @@ def validate_blueprints(errors: list[str]) -> None:
             continue
         parsed.append((rel, data))
         if isinstance(data.get("id"), str):
+            if data["id"] in known_ids:
+                errors.append(f"{rel}: duplicate blueprint id '{data['id']}'")
             known_ids.add(data["id"])
 
     for rel, data in parsed:
@@ -363,6 +372,31 @@ def validate_skills(errors: list[str]) -> None:
             errors.append(f"{rel}: missing frontmatter 'description'")
 
 
+def validate_markdown_links(files: list[Path], errors: list[str]) -> None:
+    link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+    fence_re = re.compile(r"```[\s\S]*?```")
+    inline_re = re.compile(r"`[^`\n]+`")
+    for path in files:
+        if path.suffix.lower() != ".md":
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        text = path.read_text(encoding="utf-8")
+        cleaned = inline_re.sub("", fence_re.sub("", text))
+        for match in link_re.finditer(cleaned):
+            raw_target = match.group(1).strip()
+            if (
+                not raw_target
+                or raw_target.startswith(("http://", "https://", "mailto:", "#", "file://"))
+            ):
+                continue
+            target_no_anchor = raw_target.split("#", 1)[0]
+            if not target_no_anchor:
+                continue
+            resolved = (path.parent / target_no_anchor).resolve()
+            if not resolved.exists():
+                errors.append(f"{rel}: broken relative link '{raw_target}'")
+
+
 def main() -> int:
     errors: list[str] = []
     files = iter_repo_files()
@@ -371,6 +405,7 @@ def main() -> int:
     validate_scripts_tree(errors)
     validate_blueprints(errors)
     validate_skills(errors)
+    validate_markdown_links(files, errors)
 
     if errors:
         for err in errors:

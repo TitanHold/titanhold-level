@@ -1,0 +1,53 @@
+{
+  "id": "set-scheduled-reboot",
+  "name": "Set Scheduled Reboot",
+  "description": "Schedules or cancels a delayed graceful Windows restart via shutdown.exe with sanitized user notice and -DryRun support.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "maintenance",
+  "script_path": "scripts/windows/maintenance/Set-ScheduledReboot.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": true,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "DelayMinutes",
+      "type": "integer",
+      "required": false,
+      "default": 60,
+      "description": "Delay in minutes before restart (1-1440)."
+    },
+    {
+      "name": "Comment",
+      "type": "string",
+      "required": false,
+      "default": "IT Maintenance: Your computer is scheduled to restart. Please save your work.",
+      "description": "Sanitized plain-text restart notice."
+    },
+    {
+      "name": "Cancel",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Cancel a previously scheduled restart (shutdown.exe /a)."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Preview shutdown.exe arguments without executing."
+    }
+  ],
+  "exit_codes": {
+    "0": "Reboot scheduled or cancelled (or dry-run succeeded)",
+    "1": "shutdown.exe returned non-zero or error"
+  },
+  "tags": ["maintenance", "reboot", "scheduling", "windows"],
+  "references": ["https://level.io/library/automations/automation-restart-tonight"],
+  "last_reviewed": "2026-12-21"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "get-persistence-audit",
+  "name": "Get Persistence Audit",
+  "description": "Inventories HKLM Run/RunOnce startup entries and enabled non-Microsoft scheduled tasks for security triage.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Get-PersistenceAudit.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "MaxTasks",
+      "type": "integer",
+      "required": false,
+      "default": 30,
+      "description": "Maximum scheduled task samples returned (1-100)."
+    }
+  ],
+  "exit_codes": {
+    "0": "Audit collected successfully",
+    "1": "Unhandled error"
+  },
+  "tags": ["security", "persistence", "scheduled-tasks", "audit"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

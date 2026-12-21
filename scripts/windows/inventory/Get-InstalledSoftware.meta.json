@@ -1,0 +1,39 @@
+{
+  "id": "get-installed-software",
+  "name": "Get Installed Software",
+  "description": "Inventories deduplicated machine-installed software from 64-bit and 32-bit HKLM Uninstall registry keys with optional regex filtering.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "inventory",
+  "script_path": "scripts/windows/inventory/Get-InstalledSoftware.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "NameFilter",
+      "type": "string",
+      "required": false,
+      "default": "",
+      "description": "Optional case-insensitive regex matching DisplayName."
+    },
+    {
+      "name": "MaxItems",
+      "type": "integer",
+      "required": false,
+      "default": 200,
+      "description": "Maximum entries returned (1-1000)."
+    }
+  ],
+  "exit_codes": {
+    "0": "Inventory collected",
+    "1": "Invalid regex filter or query failure"
+  },
+  "tags": ["inventory", "software", "registry", "windows"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

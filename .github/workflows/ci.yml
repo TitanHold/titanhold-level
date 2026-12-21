@@ -24,6 +24,9 @@ jobs:
       - name: Run repository validator
         run: python3 tools/validate_repo.py
 
+      - name: Verify generated catalog is up to date
+        run: python3 tools/build_catalog.py --check
+
       - name: Run ShellCheck on shell scripts (if present)
         run: |
           mapfile -t sh_files < <(find . -name '*.sh' -not -path './.git/*')

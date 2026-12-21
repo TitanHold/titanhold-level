@@ -11,10 +11,14 @@ This is a **private internal operations repository** containing Level.io RMM end
 - `blueprints/` — Declarative JSON specifications for automations, monitor policies, and custom field schemas.
 - `knowledge/` — Verified Level.io RMM documentation notes, system variables, API references, and gotchas.
 - `schemas/` — JSON Schemas (`script-meta.schema.json`, `blueprint.schema.json`).
-- `tools/` — Offline validators (`validate_repo.py`) and PowerShell checks (`Test-Repo.ps1`).
+- `docs/` — Human-accessible equivalents of all agent skills, plus auto-generated `docs/CATALOG.md` (see `CONTRIBUTING.md`).
+- `tools/` — Offline validators (`validate_repo.py`), catalog generator (`build_catalog.py`), scaffolders (`New-LevelScript.ps1`, `New-LevelBlueprint.ps1`), reusable helpers (`LevelScriptHelpers.ps1`), and PowerShell checks (`Test-Repo.ps1`).
 - `.agents/skills/` — On-demand skills for authoring scripts, API/blueprints, and curating knowledge.
 
 ## Mandatory Engineering Invariants
+
+0. **Git SHA-256 Object Format**:
+   - This repository uses **Git SHA-256** (`64`-character commit IDs). Never hardcode 40-character SHA-1 commit regexes or lengths in tooling or CI.
 
 1. **PowerShell 5.1 & 7 Dual Compatibility**:
    - All `.ps1`, `.psm1`, and `.psd1` files must parse and run cleanly on **both** Windows PowerShell 5.1 (`powershell.exe`) and PowerShell 7+ (`pwsh.exe`).

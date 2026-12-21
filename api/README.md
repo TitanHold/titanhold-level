@@ -22,6 +22,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\api\examples\Export-De
 
 Generated exports go to `exports/`, which is gitignored.
 
+## Example CLI Scripts (`api/examples/`)
+
+- `Export-DeviceInventory.ps1` — Paginates `/v2/devices` to JSON/CSV under `exports/`.
+- `Get-OpenAlertsReport.ps1` — Lists alerts from `/v2/alerts` (JSON or table).
+- `Get-StaleDevicesReport.ps1` — Finds devices not seen in `-DaysStale` days and exports to `exports/`.
+- `Get-PendingUpdatesReport.ps1` — Queries `/v2/updates` with optional `-DeviceId`, `-Status`, `-Category`.
+- `Get-ActivityAuditReport.ps1` — Queries `/v2/activities` audit trail.
+- `Test-WebhookPayload.ps1` — Verifies a raw payload file against `X-Level-Signature` using `LEVEL_WEBHOOK_SECRET`.
+
+## Refreshing the OpenAPI Spec
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\api\schema\Update-OpenApiSpec.ps1 -CheckOnly
+```
+
 ## Important Details
 
 - Base URL defaults to `https://api.level.io/v2` (override via `$env:LEVEL_API_BASE_URL` or `Connect-LevelApi -BaseUrl`).

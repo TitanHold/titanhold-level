@@ -1,0 +1,32 @@
+{
+  "id": "get-rdp-exposure-status",
+  "name": "Get RDP Exposure Status",
+  "description": "Checks Remote Desktop enablement, Network Level Authentication (NLA), configured TCP port, and active inbound firewall rules.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Get-RdpExposureStatus.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "AlertIfEnabled",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Exit 1 whenever RDP is enabled (recommended for standard workstations)."
+    }
+  ],
+  "exit_codes": {
+    "0": "Compliant (RDP off, or enabled with NLA when AlertIfEnabled=false)",
+    "1": "RDP enabled without NLA, RDP enabled with AlertIfEnabled=true, or query error"
+  },
+  "tags": ["security", "rdp", "firewall", "hardening"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}
