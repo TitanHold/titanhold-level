@@ -13,7 +13,7 @@ Follow this procedure for API integrations, webhook handlers, and blueprint chan
 ## Steps
 
 1. **Read the verified reference**:
-   - Check [api-and-webhooks.md](../../../knowledge/api-and-webhooks.md) and [automations-and-monitors.md](../../../knowledge/automations-and-monitors.md).
+   - Check [api-and-webhooks.md](../../knowledge/api-and-webhooks.md) and [automations-and-monitors.md](../../knowledge/automations-and-monitors.md).
    - For endpoint schemas not already documented locally, verify against https://developers.level.io before coding mutating calls.
 2. **Use `api/LevelRmm` for PowerShell API calls**:
    - Load credentials from `LEVEL_API_KEY` or a `SecureString` parameter — never hardcode keys or commit `.env`.
@@ -26,7 +26,7 @@ Follow this procedure for API integrations, webhook handlers, and blueprint chan
    - Compare `sha256=<lowercase hex>` using constant-time comparison.
 4. **Author declarative blueprints**:
    - Place JSON specs under `blueprints/automations/`, `blueprints/monitors/`, or `blueprints/custom-fields/`.
-   - Conform strictly to [blueprint.schema.json](../../../schemas/blueprint.schema.json), including clear `ui_setup_steps` so technicians can apply or audit the policy in Level.io's web console.
+   - Conform strictly to [blueprint.schema.json](../../schemas/blueprint.schema.json), including clear `ui_setup_steps` so technicians can apply or audit the policy in Level.io's web console.
    - Check for self-triggering loops when combining `Set Custom Field` actions with `Custom Field Changed` triggers.
 5. **Validate**:
    - Run `python tools/build_catalog.py` (updates `docs/CATALOG.md` when blueprints or `LevelRmm` exports change)

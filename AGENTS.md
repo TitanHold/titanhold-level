@@ -13,7 +13,9 @@ This is a **private internal operations repository** containing Level.io RMM end
 - `schemas/` — JSON Schemas (`script-meta.schema.json`, `blueprint.schema.json`).
 - `docs/` — Human-accessible equivalents of all agent skills, plus auto-generated `docs/CATALOG.md` (see `CONTRIBUTING.md`).
 - `tools/` — Offline validators (`validate_repo.py`), catalog generator (`build_catalog.py`), scaffolders (`New-LevelScript.ps1`, `New-LevelBlueprint.ps1`), reusable helpers (`LevelScriptHelpers.ps1`), offline mock API v2 server (`mock_level_api.py`, `Test-LevelApiOffline.ps1`), and PowerShell checks (`Test-Repo.ps1`).
-- `.agents/skills/` — On-demand skills for authoring scripts, API/blueprints, and curating knowledge.
+- `skills/` — On-demand Antigravity skills (exposed in workspace mode via `.agents/skills.json`) for authoring scripts, API/blueprints, and curating knowledge.
+- `rules/AGENTS.md` — Concise plugin-scoped always-on safety rules.
+- `tests/` — Offline Python `unittest` checks (`test_repo_structure.py`).
 
 ## Mandatory Engineering Invariants
 

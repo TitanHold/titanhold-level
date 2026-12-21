@@ -359,7 +359,7 @@ if ($fallbackTest.Action -ne 'install') {
     $failures.Add('Resolve-LevelTagGate fallback policy failed.')
 }
 
-$tmpLockDir = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ('levelioscripts-locktest-' + [Guid]::NewGuid().ToString('N'))
+$tmpLockDir = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ('titanhold-level-locktest-' + [Guid]::NewGuid().ToString('N'))
 try {
     $lockRun = Invoke-WithLevelScriptLock -LockName 'unit-test' -LockDirectory $tmpLockDir -ScriptBlock { 'locked-ok' }
     if (-not $lockRun.Acquired -or $lockRun.Result -ne 'locked-ok') {

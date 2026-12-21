@@ -18,28 +18,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Check out repository
+      - name: Check out repository (SHA-256 compatible)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Run repository validator
-        run: python3 tools/validate_repo.py
+        run: uv run --offline python tools/validate_repo.py
 
       - name: Verify generated catalog is up to date
-        run: python3 tools/build_catalog.py --check
+        run: uv run --offline python tools/build_catalog.py --check
 
       - name: Run mock Level.io API v2 self-test
-        run: python3 tools/mock_level_api.py --self-test
+        run: uv run --offline python tools/mock_level_api.py --self-test
+
+      - name: Run Python structure & plugin manifest tests
+        run: uv run --offline python -m unittest discover -s tests -v
 
       - name: Run ShellCheck on shell scripts (if present)
         run: |
-          mapfile -t sh_files < <(find . -name '*.sh' -not -path './.git/*')
+          mapfile -t sh_files < <(find . -name '*.sh' -not -path './.git/*' -not -path './.venv/*')
           if [ "${#sh_files[@]}" -eq 0 ]; then
             echo "No .sh scripts present yet; skipping ShellCheck."
           else
@@ -51,7 +52,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - name: Check out repository
+      - name: Check out repository (SHA-256 compatible)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -65,10 +66,8 @@ jobs:
             Install-Module -Name PSScriptAnalyzer -RequiredVersion '1.25.0' -Scope CurrentUser -Force
           }
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Run Test-Repo.ps1 under Windows PowerShell 5.1
         shell: powershell
@@ -85,7 +84,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - name: Check out repository
+      - name: Check out repository (SHA-256 compatible)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -98,10 +97,8 @@ jobs:
             Install-Module -Name PSScriptAnalyzer -RequiredVersion '1.25.0' -Scope CurrentUser -Force
           }
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Run Test-Repo.ps1 under PowerShell 7
         shell: pwsh

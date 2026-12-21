@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://local.levelioscripts/schemas/script-meta.schema.json",
+  "$id": "https://local.titanhold-level/schemas/script-meta.schema.json",
   "title": "Level.io Script Metadata",
   "description": "Companion metadata describing an endpoint script for Level.io RMM.",
   "type": "object",

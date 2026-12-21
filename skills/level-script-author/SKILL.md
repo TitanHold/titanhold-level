@@ -12,8 +12,8 @@ Follow this procedure whenever adding or updating a script under `scripts/`.
 ## Steps
 
 1. **Review invariants and templates**:
-   - Read [scripting-and-variables.md](../../../knowledge/scripting-and-variables.md) and [gotchas.md](../../../knowledge/gotchas.md) for current Level.io execution rules.
-   - Start from [template.ps1](../../../scripts/_templates/template.ps1) and [template.meta.json](../../../scripts/_templates/template.meta.json).
+   - Read [scripting-and-variables.md](../../knowledge/scripting-and-variables.md) and [gotchas.md](../../knowledge/gotchas.md) for current Level.io execution rules.
+   - Start from [template.ps1](../../scripts/_templates/template.ps1) and [template.meta.json](../../scripts/_templates/template.meta.json).
 2. **Place files in the right category**:
    - Windows PowerShell scripts live at `scripts/windows/<category>/<Verb-Noun>.ps1` with companion `<Verb-Noun>.meta.json`.
    - Categories: `diagnostics`, `inventory`, `maintenance`, `remediation`, `security`, `software`.
@@ -28,7 +28,7 @@ Follow this procedure whenever adding or updating a script under `scripts/`.
    - Support `-DryRun` / `-WhatIf` for mutating scripts (`"mutates_system": true`).
    - Keep expected runtime below 100 seconds or set `timeout_seconds` explicitly in `.meta.json`.
 5. **Document metadata accurately**:
-   - Populate every required field in [script-meta.schema.json](../../../schemas/script-meta.schema.json), matching `script_path` (repo-relative POSIX path), `variables`, `exit_codes`, and `tags`.
+   - Populate every required field in [script-meta.schema.json](../../schemas/script-meta.schema.json), matching `script_path` (repo-relative POSIX path), `variables`, `exit_codes`, and `tags`.
 6. **Validate**:
    - Run `python tools/build_catalog.py` (updates `docs/CATALOG.md` when scripts or metadata change)
    - Run `python tools/validate_repo.py`
