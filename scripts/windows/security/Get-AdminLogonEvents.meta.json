@@ -1,0 +1,49 @@
+{
+  "id": "get-admin-logon-events",
+  "name": "Get Admin & Failed Logon Events",
+  "description": "Counts recent Security Event Log failed logons (4625) or privileged logons (4672) and alerts when reaching a threshold.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Get-AdminLogonEvents.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "EventType",
+      "type": "string",
+      "required": false,
+      "default": "FailedLogon",
+      "description": "FailedLogon (4625) or PrivilegedLogon (4672)."
+    },
+    {
+      "name": "HoursBack",
+      "type": "integer",
+      "required": false,
+      "default": 24,
+      "description": "Lookback window in hours (1-168)."
+    },
+    {
+      "name": "Threshold",
+      "type": "integer",
+      "required": false,
+      "default": 5,
+      "description": "Exit 1 when matched count is >= Threshold."
+    }
+  ],
+  "exit_codes": {
+    "0": "Matched logon event count below threshold",
+    "1": "Threshold breached or Security log could not be read"
+  },
+  "tags": ["security", "event-log", "logon", "brute-force"],
+  "references": [
+    "https://level.io/library/scripts/script-windows-failed-login-any-user",
+    "https://level.io/library/scripts/script-windows-admin-login-alert"
+  ],
+  "last_reviewed": "2026-12-21"
+}

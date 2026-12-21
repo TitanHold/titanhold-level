@@ -98,8 +98,12 @@ if (-not $httpRejected) {
 }
 
 Connect-LevelApi -ApiKey (ConvertTo-TestSecureString -Value 'dummy-key-value') -BaseUrl 'https://api.level.io/v2/'
+$exported = @(Get-Command -Module 'LevelRmm' -CommandType Function)
+if ($exported.Count -ne 35) {
+    $failures.Add("Expected 35 exported LevelRmm functions, found $($exported.Count).")
+}
 Disconnect-LevelApi
-Write-Output 'LevelRmm offline unit checks completed.'
+Write-Output "LevelRmm offline unit checks completed ($($exported.Count) functions exported)."
 
 # 3. Optional/CI PSScriptAnalyzer check
 $settingsPath = Join-Path -Path $repoRoot -ChildPath 'PSScriptAnalyzerSettings.psd1'

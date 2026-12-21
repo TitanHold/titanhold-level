@@ -1,0 +1,32 @@
+{
+  "id": "find-remote-access-tools",
+  "name": "Find Remote Access Tools",
+  "description": "Scans running services, processes, and Uninstall registry entries for common remote access tools and flags unapproved entries.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Find-RemoteAccessTools.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "AllowedTools",
+      "type": "string",
+      "required": false,
+      "default": "Level",
+      "description": "Comma-separated allowlist of approved remote tool names."
+    }
+  ],
+  "exit_codes": {
+    "0": "No unapproved remote access tools detected",
+    "1": "One or more unapproved remote access tools detected or scan failed"
+  },
+  "tags": ["security", "rat-detection", "remote-access", "audit"],
+  "references": ["https://level.io/library/monitor-policies/remote-tools-detection"],
+  "last_reviewed": "2026-12-21"
+}

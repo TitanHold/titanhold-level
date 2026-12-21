@@ -1,10 +1,11 @@
 # Public REST API v2 & Webhooks
 
-Last verified: **2026-12-21**.
+Last verified against official OpenAPI v2 spec (`https://levelapi.readme.io/openapi/level-v2-rest-api.json`): **2026-12-21**.
 
-## Base URL & Authentication
+## Base URL, Spec & Authentication
 
 - **Base URL**: `https://api.level.io/v2`
+- **Official OpenAPI v2 JSON**: `https://levelapi.readme.io/openapi/level-v2-rest-api.json` (`21` paths, `36` operations; local reference copy at [api/schema/level-v2-rest-api.json](../api/schema/level-v2-rest-api.json)).
 - **API keys**: Created under **Settings → API keys** (Read-Only or Read-Write permissions).
 - **Authorization header**: Pass the **raw API key** directly — **do not** add a `Bearer ` prefix:
 
@@ -15,20 +16,46 @@ Content-Type: application/json
 
 Use the PowerShell module under [`api/LevelRmm/`](../api/LevelRmm/) rather than hand-rolling ad-hoc `Invoke-RestMethod` calls.
 
-## Core Resource Endpoints
+## Complete v2 Endpoint Matrix (21 Paths / 36 Operations)
 
-Verify exact request/response schemas and optional filter params against [developers.level.io](https://developers.level.io) before writing mutating integrations:
-
-| Resource | Path | Notes |
-| :--- | :--- | :--- |
-| Devices | `/v2/devices` | Read, update, delete devices |
-| Groups | `/v2/groups` | Manage groups and device membership |
-| Alerts | `/v2/alerts` | List/read alerts, resolve alerts (e.g. `POST /v2/alerts/{id}/resolve` — **Verify exact path in API docs before production use**) |
-| Automations | `/v2/automations` | List workflows, trigger webhooks, inspect runs |
-| Tags | `/v2/tags` | CRUD tags, assign/remove via `/v2/tags/devices` |
-| Custom Fields | `/v2/custom-fields` | Manage custom field schema definitions |
-| Custom Field Values | `/v2/custom-field-values` | Read, update, clear values |
-| Updates | `/v2/updates` | Query OS update and patch state |
+| Method | Path | Summary | Key Params / Body |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/v2/activities` | List activities | Query: `category`, `source_type`, `involving_id`, `date_from`, `date_to`, pagination |
+| `GET` | `/v2/alerts` | List alerts | Query: `device_id`, `status`, pagination |
+| `GET` | `/v2/alerts/{id}` | Show alert | Path: `id` |
+| `POST` | `/v2/alerts/{id}/resolve` | Resolve alert | Path: `id` |
+| `GET` | `/v2/automation-runs/{id}` | Show automation run | Path: `id`; Query: `include_steps` |
+| `GET` | `/v2/automations` | List automations | Pagination |
+| `GET` | `/v2/automations/webhooks` | List automation webhooks | Pagination |
+| `POST` | `/v2/automations/webhooks/{token}` | Trigger webhook | Path: `token`; Body: `device_ids` |
+| `GET` | `/v2/custom-field-values` | List custom field values | Query: `assigned_to_id`, `custom_field_id`, pagination |
+| `PATCH` | `/v2/custom-field-values` | Update custom field value | Body: `custom_field_id`, `assigned_to_id`, `value`, `force` |
+| `DELETE` | `/v2/custom-field-values` | Delete custom field value | Body: `custom_field_id`, `assigned_to_id`, `force` |
+| `GET` | `/v2/custom-fields` | List custom fields | Pagination |
+| `POST` | `/v2/custom-fields` | Create custom field | Body: `name`, `admin_only` |
+| `GET` | `/v2/custom-fields/{id}` | Show custom field | Path: `id` |
+| `PATCH` | `/v2/custom-fields/{id}` | Update custom field | Path: `id`; Body: `name`, `admin_only` |
+| `DELETE` | `/v2/custom-fields/{id}` | Delete custom field | Path: `id` |
+| `GET` | `/v2/devices` | List devices | Query: `group_id`, `ancestor_group_id`, `tag_id`, `hostname`, `serial_number`, `include_*` flags (`operating_system`, `cpus`, `memory`, `disks`, `recovery_keys`, `network_interfaces`, `motherboard`, `security`), pagination |
+| `GET` | `/v2/devices/{id}` | Show device | Path: `id`; Query: same `include_*` flags |
+| `PATCH` | `/v2/devices/{id}` | Update device | Path: `id`; Body: `name`, `notes`, `group_id` |
+| `DELETE` | `/v2/devices/{id}` | Delete device | Path: `id` |
+| `GET` | `/v2/groups` | List groups | Query: `parent_id`, pagination |
+| `POST` | `/v2/groups` | Create group | Body: `name`, `parent_id` |
+| `GET` | `/v2/groups/{id}` | Show group | Path: `id` |
+| `PATCH` | `/v2/groups/{id}` | Update group | Path: `id`; Body: `name`, `parent_id` |
+| `DELETE` | `/v2/groups/{id}` | Delete group | Path: `id` |
+| `POST` | `/v2/groups/{id}/devices` | Assign devices to group | Path: `id`; Body: `device_ids` |
+| `DELETE` | `/v2/groups/{id}/devices` | Remove devices from group | Path: `id`; Body: `device_ids` |
+| `GET` | `/v2/tags` | List tags | Query: `device_id`, pagination |
+| `POST` | `/v2/tags` | Create tag | Body: `name` |
+| `GET` | `/v2/tags/{id}` | Show tag | Path: `id` |
+| `PATCH` | `/v2/tags/{id}` | Update tag | Path: `id`; Body: `name` |
+| `DELETE` | `/v2/tags/{id}` | Delete tag | Path: `id` |
+| `POST` | `/v2/tags/{id}/devices` | Tag devices | Path: `id`; Body: `device_ids` |
+| `DELETE` | `/v2/tags/{id}/devices` | Remove tag from devices | Path: `id`; Body: `device_ids` |
+| `GET` | `/v2/updates` | List updates | Query: `device_id`, `status`, `category`, pagination |
+| `GET` | `/v2/updates/{id}` | Show update | Path: `id` |
 
 ## Cursor Pagination
 
@@ -70,4 +97,6 @@ Documented event families:
 
 ## Primary Sources
 
+- [Level.io API Reference](https://levelapi.readme.io/reference/)
+- [Level.io OpenAPI v2 Spec](https://levelapi.readme.io/openapi/level-v2-rest-api.json)
 - [Level.io Developer Portal](https://developers.level.io)

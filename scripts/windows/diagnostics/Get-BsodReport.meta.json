@@ -1,0 +1,32 @@
+{
+  "id": "get-bsod-report",
+  "name": "Get BSOD Report",
+  "description": "Reports recent Kernel-Power 41, BugCheck 1001 events, and Windows Minidump files within a configurable lookback window.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "diagnostics",
+  "script_path": "scripts/windows/diagnostics/Get-BsodReport.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "DaysBack",
+      "type": "integer",
+      "required": false,
+      "default": 14,
+      "description": "Lookback window in days (1-90)."
+    }
+  ],
+  "exit_codes": {
+    "0": "No BSOD/unexpected power-loss events or minidumps found",
+    "1": "One or more crash indicators found or query failed"
+  },
+  "tags": ["diagnostics", "bsod", "stability", "event-log"],
+  "references": ["https://github.com/amidaware/community-scripts"],
+  "last_reviewed": "2026-12-21"
+}

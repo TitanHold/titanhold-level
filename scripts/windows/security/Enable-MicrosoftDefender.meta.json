@@ -1,0 +1,40 @@
+{
+  "id": "enable-microsoft-defender",
+  "name": "Enable Microsoft Defender",
+  "description": "Checks and enables Microsoft Defender real-time protection and optionally updates antivirus signatures.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Enable-MicrosoftDefender.ps1",
+  "run_as": "system",
+  "timeout_seconds": 180,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "UpdateSignatures",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Run Update-MpSignature after ensuring real-time protection is enabled."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Report current Defender status without changing settings."
+    }
+  ],
+  "exit_codes": {
+    "0": "Defender active and real-time protection enabled (or dry-run succeeded)",
+    "1": "Defender still disabled or error occurred",
+    "2": "Defender PowerShell module unavailable"
+  },
+  "tags": ["security", "defender", "antivirus", "remediation"],
+  "references": ["https://github.com/evily2k/DattoRMM-Scripts"],
+  "last_reviewed": "2026-12-21"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "disable-ntlmv1",
+  "name": "Disable NTLMv1 Authentication",
+  "description": "Audits or sets HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\LmCompatibilityLevel to 5 (send NTLMv2 only, refuse LM and NTLM).",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Disable-Ntlmv1.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Inspect current LmCompatibilityLevel without modifying the registry."
+    }
+  ],
+  "exit_codes": {
+    "0": "LmCompatibilityLevel set to 5 (or dry-run succeeded)",
+    "1": "Registry update failed or verification mismatch"
+  },
+  "tags": ["security", "hardening", "ntlm", "windows"],
+  "references": ["https://github.com/evily2k/DattoRMM-Scripts"],
+  "last_reviewed": "2026-12-21"
+}

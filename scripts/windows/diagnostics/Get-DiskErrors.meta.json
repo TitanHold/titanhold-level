@@ -1,0 +1,32 @@
+{
+  "id": "get-disk-errors",
+  "name": "Get Disk Errors",
+  "description": "Scans System Event Log for recent Critical, Error, or Warning events from disk, NTFS, StorAHCI, StorNVMe, volmgr, and partmgr.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "diagnostics",
+  "script_path": "scripts/windows/diagnostics/Get-DiskErrors.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "HoursBack",
+      "type": "integer",
+      "required": false,
+      "default": 24,
+      "description": "Lookback window in hours (1-720)."
+    }
+  ],
+  "exit_codes": {
+    "0": "No storage Critical/Error events found",
+    "1": "One or more storage Critical/Error events found or query failed"
+  },
+  "tags": ["diagnostics", "storage", "event-log", "ntfs"],
+  "references": ["https://level.io/library/scripts/script-windows-monitor-check-disk-errors"],
+  "last_reviewed": "2026-12-21"
+}

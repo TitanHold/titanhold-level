@@ -1,0 +1,32 @@
+{
+  "id": "set-disable-sleep-on-ac",
+  "name": "Disable Sleep on AC Power",
+  "description": "Sets AC standby and hibernate timeouts to 0 (never) on the active Windows power plan via powercfg.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "maintenance",
+  "script_path": "scripts/windows/maintenance/Set-DisableSleepOnAC.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Preview powercfg commands without modifying the power scheme."
+    }
+  ],
+  "exit_codes": {
+    "0": "AC sleep and hibernate timeouts set to 0 (or dry-run succeeded)",
+    "1": "powercfg returned non-zero exit code or error"
+  },
+  "tags": ["maintenance", "power", "sleep", "windows"],
+  "references": ["https://level.io/library/scripts/script-windows-disable-sleep-on-ac-power"],
+  "last_reviewed": "2026-12-21"
+}

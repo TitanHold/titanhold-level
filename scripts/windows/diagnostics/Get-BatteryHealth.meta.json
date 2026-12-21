@@ -1,0 +1,32 @@
+{
+  "id": "get-battery-health",
+  "name": "Get Battery Health",
+  "description": "Reports battery charge, design vs full capacity health %, and cycle count; cleanly reports no_battery on desktops/VMs.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "diagnostics",
+  "script_path": "scripts/windows/diagnostics/Get-BatteryHealth.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "MinHealthPercent",
+      "type": "integer",
+      "required": false,
+      "default": 60,
+      "description": "Minimum healthy battery capacity percentage before returning exit 1."
+    }
+  ],
+  "exit_codes": {
+    "0": "No battery present or battery health meets threshold",
+    "1": "Battery health below threshold or query failed"
+  },
+  "tags": ["diagnostics", "battery", "laptop", "hardware"],
+  "references": ["https://github.com/FlareCO/NinjaRMM-Scripts"],
+  "last_reviewed": "2026-12-21"
+}

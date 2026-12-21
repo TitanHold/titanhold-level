@@ -1,0 +1,53 @@
+{
+  "id": "get-event-log-errors",
+  "name": "Get Event Log Errors",
+  "description": "Queries System, Application, Security, or Setup Event Logs for recent Critical/Error entries or a specific Event ID.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "diagnostics",
+  "script_path": "scripts/windows/diagnostics/Get-EventLogErrors.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "LogName",
+      "type": "string",
+      "required": false,
+      "default": "System",
+      "description": "Event log name: System, Application, Security, or Setup."
+    },
+    {
+      "name": "EventId",
+      "type": "integer",
+      "required": false,
+      "default": 0,
+      "description": "Optional specific Event ID (0 matches any Critical/Error event)."
+    },
+    {
+      "name": "HoursBack",
+      "type": "integer",
+      "required": false,
+      "default": 24,
+      "description": "Lookback window in hours (1-720)."
+    },
+    {
+      "name": "MaxEvents",
+      "type": "integer",
+      "required": false,
+      "default": 25,
+      "description": "Maximum events to return (1-100)."
+    }
+  ],
+  "exit_codes": {
+    "0": "No matching events found",
+    "1": "One or more matching events found or query failed"
+  },
+  "tags": ["diagnostics", "event-log", "monitoring"],
+  "references": ["https://level.io/library/scripts/script-windows-event-log-monitor"],
+  "last_reviewed": "2026-12-21"
+}

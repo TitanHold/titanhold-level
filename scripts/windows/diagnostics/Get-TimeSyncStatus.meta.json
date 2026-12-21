@@ -1,0 +1,24 @@
+{
+  "id": "get-time-sync-status",
+  "name": "Get Time Sync Status",
+  "description": "Checks Windows Time service health, timezone, active NTP source, stratum, and last successful sync timestamp.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "diagnostics",
+  "script_path": "scripts/windows/diagnostics/Get-TimeSyncStatus.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [],
+  "exit_codes": {
+    "0": "W32Time running and w32tm status succeeded",
+    "1": "W32Time stopped/missing or w32tm query failed"
+  },
+  "tags": ["diagnostics", "ntp", "time-sync", "windows"],
+  "references": ["https://level.io/library/scripts/script-windows-monitor-system-time-check"],
+  "last_reviewed": "2026-12-21"
+}

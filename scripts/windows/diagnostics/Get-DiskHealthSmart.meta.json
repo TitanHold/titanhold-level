@@ -1,0 +1,24 @@
+{
+  "id": "get-disk-health-smart",
+  "name": "Get Disk Health (SMART)",
+  "description": "Reports physical disk health status, media type, and reliability counters (temperature, wear, errors, power-on hours) as JSON.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "diagnostics",
+  "script_path": "scripts/windows/diagnostics/Get-DiskHealthSmart.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [],
+  "exit_codes": {
+    "0": "All detected physical disks report Healthy",
+    "1": "One or more disks report Warning/Unhealthy or query failed"
+  },
+  "tags": ["diagnostics", "storage", "smart", "disk-health"],
+  "references": ["https://level.io/library/scripts/script-windows-monitor-check-smart-disk"],
+  "last_reviewed": "2026-12-21"
+}

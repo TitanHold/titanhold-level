@@ -1,0 +1,32 @@
+{
+  "id": "reset-print-spooler",
+  "name": "Reset Print Spooler",
+  "description": "Stops Spooler, removes stuck print queue files from System32\\spool\\PRINTERS, and restarts Spooler cleanly.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "remediation",
+  "script_path": "scripts/windows/remediation/Reset-PrintSpooler.ps1",
+  "run_as": "system",
+  "timeout_seconds": 90,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Inspect queued spool file count without modifying Spooler."
+    }
+  ],
+  "exit_codes": {
+    "0": "Spooler reset and running (or dry-run succeeded)",
+    "1": "Reset failed or Spooler did not return to Running"
+  },
+  "tags": ["remediation", "printing", "spooler", "windows"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}
