@@ -22,6 +22,7 @@ Level.io policies, automations, and custom field definitions are maintained here
   - `monitors/veeam-backup-health.json` — Veeam Backup & Replication services and storage event logs.
   - `monitors/remote-tools-detection.json` — Unauthorized remote access tool scanner.
   - `monitors/system-time-and-dns.json` — NTP/time sync and DNS server allowlist compliance.
+  - `monitors/always-on-power-policy.json` — Drift monitor and auto-remediation policy for always-on Windows endpoints.
 - **Custom Fields**:
   - `custom-fields/standard-schema.json` — Standard Organization → Group → Device custom field definitions (Boolean, Text, Secret / Admin Only).
   - `custom-fields/tag-gate-schema.json` — Clean-room Tag-Gate policy tags and fallback custom fields paired with `tools/LevelScriptHelpers.ps1`.
