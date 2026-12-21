@@ -29,6 +29,18 @@ try {
     }
 
     $driveRoot = "$($env:SystemDrive)\"
+    $productType = (Get-CimInstance -ClassName 'Win32_OperatingSystem' -ErrorAction Stop).ProductType
+    if ($productType -ne 1) {
+        [ordered]@{
+            timestamp = (Get-Date).ToUniversalTime().ToString('o')
+            hostname  = $env:COMPUTERNAME
+            drive     = $driveRoot
+            supported = $false
+            status    = 'unsupported_on_server'
+        } | ConvertTo-Json -Depth 4 -Compress
+        exit 0
+    }
+
     if ($DryRun) {
         [ordered]@{
             timestamp   = (Get-Date).ToUniversalTime().ToString('o')
@@ -41,14 +53,32 @@ try {
     }
 
     Enable-ComputerRestore -Drive $driveRoot -ErrorAction Stop
+    $beforePoints = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue)
+    $maxBefore = 0
+    foreach ($pt in $beforePoints) {
+        if ($null -ne $pt -and [int]$pt.SequenceNumber -gt $maxBefore) {
+            $maxBefore = [int]$pt.SequenceNumber
+        }
+    }
+
     Checkpoint-Computer -Description $cleanDesc -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
+
+    $afterPoints = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue)
+    $maxAfter = $maxBefore
+    foreach ($pt in $afterPoints) {
+        if ($null -ne $pt -and [int]$pt.SequenceNumber -gt $maxAfter) {
+            $maxAfter = [int]$pt.SequenceNumber
+        }
+    }
+    $rpStatus = if ($maxAfter -gt $maxBefore) { 'created' } else { 'throttled_24h_limit' }
 
     [ordered]@{
         timestamp   = (Get-Date).ToUniversalTime().ToString('o')
         hostname    = $env:COMPUTERNAME
         drive       = $driveRoot
         description = $cleanDesc
-        status      = 'created'
+        supported   = $true
+        status      = $rpStatus
     } | ConvertTo-Json -Depth 4 -Compress
     exit 0
 }

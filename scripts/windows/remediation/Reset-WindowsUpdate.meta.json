@@ -1,8 +1,8 @@
 {
   "id": "reset-windows-update",
   "name": "Reset Windows Update",
-  "description": "Stops Windows Update services, rotates SoftwareDistribution and catroot2 caches with timestamped backups, and restarts services.",
-  "version": "1.0.0",
+  "description": "Stops running Windows Update services, waits for Stopped status, rotates SoftwareDistribution and catroot2 caches with timestamped backups, optionally removes prior non-reparse backups, restarts previously running services plus wuauserv, and verifies wuauserv returns to Running.",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "remediation",
@@ -20,11 +20,18 @@
       "required": false,
       "default": false,
       "description": "Inspect service states and cache paths without making changes."
+    },
+    {
+      "name": "RemovePreviousBackups",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Remove prior non-reparse SoftwareDistribution.bak-* and catroot2.bak-* backup directories."
     }
   ],
   "exit_codes": {
     "0": "Cache reset completed (or dry-run succeeded)",
-    "1": "Reset failed"
+    "1": "Reset failed or wuauserv failed to restart to Running"
   },
   "tags": ["remediation", "windows-update", "patching"],
   "references": ["https://level.io/docs"],

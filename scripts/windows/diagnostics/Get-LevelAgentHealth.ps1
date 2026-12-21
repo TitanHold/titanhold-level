@@ -53,6 +53,7 @@ try {
         $prevEap = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'Continue'
+            Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
             $rawCheck = & $exePath --check 2>&1
             $checkExitCode = $LASTEXITCODE
             $checkOutput = (($rawCheck | ForEach-Object { "$_" }) -join "`n").Trim()

@@ -52,12 +52,18 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 try {
+    $verb = ($Name -split '-')[0]
+    if ($null -eq (Get-Verb -Verb $verb)) {
+        Write-Error -Message "Unapproved PowerShell verb '$verb' in '$Name'. Use an approved verb from Get-Verb." -ErrorAction Continue
+        exit 1
+    }
+
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
     $targetDir = Join-Path -Path $repoRoot -ChildPath "scripts\windows\$Category"
     $ps1Path = Join-Path -Path $targetDir -ChildPath "$Name.ps1"
     $metaPath = Join-Path -Path $targetDir -ChildPath "$Name.meta.json"
     $relPs1 = "scripts/windows/$Category/$Name.ps1"
-    $slugId = ($Name -creplace '([a-z0-9])([A-Z])', '$1-$2').ToLowerInvariant()
+    $slugId = (($Name -creplace '([A-Z]+)([A-Z][a-z])', '$1-$2') -creplace '([a-z0-9])([A-Z])', '$1-$2').ToLowerInvariant()
     $today = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
 
     if ((Test-Path -LiteralPath $ps1Path) -or (Test-Path -LiteralPath $metaPath)) {
@@ -95,7 +101,22 @@ try {
         mutates_system           = [bool]$MutatesSystem
         requires_reboot_possible = $false
         output_format            = 'json'
-        variables                = @()
+        variables                = @(
+            [ordered]@{
+                name        = 'TargetValue'
+                type        = 'string'
+                required    = $false
+                default     = 'default-value'
+                description = 'Validated alphanumeric example parameter.'
+            },
+            [ordered]@{
+                name        = 'DryRun'
+                type        = 'boolean'
+                required    = $false
+                default     = $false
+                description = 'Preview planned actions without modifying the endpoint.'
+            }
+        )
         exit_codes               = [ordered]@{
             '0' = 'Success'
             '1' = 'Validation error or execution failure'

@@ -30,6 +30,7 @@ Follow this procedure whenever adding or updating a script under `scripts/`.
 5. **Document metadata accurately**:
    - Populate every required field in [script-meta.schema.json](../../../schemas/script-meta.schema.json), matching `script_path` (repo-relative POSIX path), `variables`, `exit_codes`, and `tags`.
 6. **Validate**:
+   - Run `python tools/build_catalog.py` (updates `docs/CATALOG.md` when scripts or metadata change)
    - Run `python tools/validate_repo.py`
    - Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/Test-Repo.ps1`
    - If the script reads local system state safely (read-only), smoke-test it locally with `powershell.exe` before finalizing.

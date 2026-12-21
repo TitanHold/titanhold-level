@@ -1,7 +1,7 @@
 {
   "id": "rename-workstation",
   "name": "Rename Workstation",
-  "description": "Validates NetBIOS naming rules and renames a Windows workstation without forcing an immediate reboot.",
+  "description": "Validates NetBIOS naming rules and renames a Windows workstation without forcing an immediate reboot. Scoped to workgroup and Entra-joined devices under LOCAL SYSTEM (AD domain-joined renames require -DomainCredential).",
   "version": "1.0.0",
   "platform": "windows",
   "language": "powershell",

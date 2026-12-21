@@ -65,23 +65,23 @@ function ConvertFrom-UInt32Ipv4 {
 function Get-SubnetBroadcast {
     param([Parameter(Mandatory = $true)][string]$Cidr)
 
-    $parts = $Cidr.Trim().Split('/')
+    $trimmed = $Cidr.Trim()
+    if ($trimmed -eq '255.255.255.255') {
+        return '255.255.255.255'
+    }
+
+    $parts = $trimmed.Split('/')
     if ($parts.Count -ne 2) {
-        throw "Invalid CIDR format '$Cidr'. Expected A.B.C.D/M."
+        throw "Invalid CIDR format '$Cidr'. Expected A.B.C.D/M (prefix 1..30) or 255.255.255.255."
     }
 
     $prefixLen = 0
-    if (-not [int]::TryParse($parts[1], [ref]$prefixLen) -or $prefixLen -lt 0 -or $prefixLen -gt 32) {
-        throw "Invalid CIDR prefix length '$($parts[1])'. Expected 0..32."
+    if (-not [int]::TryParse($parts[1], [ref]$prefixLen) -or $prefixLen -lt 1 -or $prefixLen -gt 30) {
+        throw "Invalid CIDR prefix length '$($parts[1])'. Expected 1..30."
     }
 
     $ipInt = ConvertTo-UInt32Ipv4 -Address $parts[0]
-    [uint32]$maskInt = if ($prefixLen -eq 0) {
-        [uint32]0
-    }
-    else {
-        [uint32](([uint32]::MaxValue -shl (32 - $prefixLen)) -band [uint32]::MaxValue)
-    }
+    [uint32]$maskInt = [uint32](([uint32]::MaxValue -shl (32 - $prefixLen)) -band [uint32]::MaxValue)
 
     [uint32]$hostMask = [uint32]((-bnot $maskInt) -band [uint32]::MaxValue)
     [uint32]$broadcastInt = $ipInt -bor $hostMask
@@ -91,10 +91,13 @@ function Get-SubnetBroadcast {
 function ConvertTo-MacByteArray {
     param([Parameter(Mandatory = $true)][string]$InputMac)
 
-    $clean = ($InputMac.Trim() -replace '[:\-. ]', '').ToUpperInvariant()
-    if ($clean -notmatch '^[0-9A-F]{12}$') {
-        throw "Invalid MAC address '$InputMac'. Expected 12 hexadecimal digits."
+    $trimmed = $InputMac.Trim()
+    $macPattern = '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$|^([0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}$|^([0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}$|^[0-9A-Fa-f]{12}$'
+    if ($trimmed -notmatch $macPattern) {
+        throw "Invalid MAC address '$InputMac'. Expected AA:BB:CC:DD:EE:FF, AA-BB-CC-DD-EE-FF, AABB.CCDD.EEFF, or 12 hex digits."
     }
+
+    $clean = ($trimmed -replace '[:\-.]', '').ToUpperInvariant()
 
     $bytes = New-Object byte[] 6
     for ($i = 0; $i -lt 6; $i++) {

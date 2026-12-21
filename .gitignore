@@ -16,6 +16,8 @@ logs/
 *.log
 *.csv
 !**/examples/*.csv
+devices-*.json
+stale-devices-*.json
 
 # Python
 __pycache__/

@@ -21,17 +21,27 @@ $ErrorActionPreference = 'Stop'
 function Resolve-WingetPath {
     $cmd = Get-Command -Name 'winget.exe' -ErrorAction SilentlyContinue
     if ($null -ne $cmd -and (Test-Path -LiteralPath $cmd.Source -PathType Leaf)) {
-        return $cmd.Source
+        $cmdItem = Get-Item -LiteralPath $cmd.Source -ErrorAction SilentlyContinue
+        if ($null -ne $cmdItem -and $cmdItem.Length -gt 0) {
+            return $cmd.Source
+        }
     }
 
-    $windowsAppsRoot = Join-Path -Path $env:ProgramFiles -ChildPath 'WindowsApps'
+    $programFilesDir = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+    $windowsAppsRoot = Join-Path -Path $programFilesDir -ChildPath 'WindowsApps'
     if (Test-Path -LiteralPath $windowsAppsRoot -PathType Container) {
-        $candidates = @(Get-ChildItem -LiteralPath $windowsAppsRoot -Directory -Filter 'Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe' -ErrorAction SilentlyContinue |
+        $preferredPattern = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { '*_arm64__*' } else { '*_x64__*' }
+        $allDirs = @(Get-ChildItem -LiteralPath $windowsAppsRoot -Directory -Filter 'Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe' -ErrorAction SilentlyContinue |
             Sort-Object -Property LastWriteTime -Descending)
-        foreach ($dir in $candidates) {
+        $preferredDirs = @($allDirs | Where-Object { $_.Name -like $preferredPattern })
+        $otherDirs = @($allDirs | Where-Object { $_.Name -notlike $preferredPattern })
+        foreach ($dir in @($preferredDirs) + @($otherDirs)) {
             $exe = Join-Path -Path $dir.FullName -ChildPath 'winget.exe'
             if (Test-Path -LiteralPath $exe -PathType Leaf) {
-                return $exe
+                $exeItem = Get-Item -LiteralPath $exe -ErrorAction SilentlyContinue
+                if ($null -ne $exeItem -and $exeItem.Length -gt 0) {
+                    return $exe
+                }
             }
         }
     }
@@ -40,7 +50,7 @@ function Resolve-WingetPath {
 
 try {
     $trimmedId = $PackageId.Trim()
-    if ($trimmedId -notmatch '^[A-Za-z0-9_.\-]{2,128}$') {
+    if ($trimmedId -notmatch '^[A-Za-z0-9][A-Za-z0-9+_.\-]{1,127}$') {
         Write-Error "Invalid PackageId format: '$trimmedId'."
         exit 1
     }
@@ -71,6 +81,7 @@ try {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $raw = & $winget install --id $trimmedId --exact --silent --scope machine --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1
         $code = $LASTEXITCODE
         $out = ((@($raw) | ForEach-Object { "$_" }) -join "`n").Trim()
@@ -83,16 +94,28 @@ try {
         $out = $out.Substring($out.Length - 1500)
     }
 
+    # 0x8A15002B (-1978335189) = already installed; 0x8A150061 (-1978335135) = no applicable update / already installed
+    $alreadyInstalledCodes = @(-1978335189, -1978335135)
+    $status = if ($code -eq 0) {
+        'installed'
+    }
+    elseif ($code -in $alreadyInstalledCodes) {
+        'already_installed'
+    }
+    else {
+        'failed'
+    }
+
     [ordered]@{
         timestamp        = (Get-Date).ToUniversalTime().ToString('o')
         hostname         = $env:COMPUTERNAME
         package_id       = $trimmedId
         winget_exit_code = $code
         output_tail      = $out
-        status           = if ($code -eq 0) { 'installed' } else { 'failed' }
+        status           = $status
     } | ConvertTo-Json -Depth 4 -Compress
 
-    if ($code -eq 0) {
+    if ($code -eq 0 -or $code -in $alreadyInstalledCodes) {
         exit 0
     }
     exit 1

@@ -25,13 +25,17 @@ try {
     $vols = @(Get-BitLockerVolume -ErrorAction Stop)
     $rows = New-Object System.Collections.Generic.List[object]
     $allCompliant = $true
+    $osVolumeCount = 0
 
     foreach ($v in $vols) {
         $types = @($v.KeyProtector | ForEach-Object { [string]$_.KeyProtectorType })
         $hasRecovery = ($types -contains 'RecoveryPassword')
         $isProtected = ([string]$v.ProtectionStatus -eq 'On')
-        if ($v.VolumeType -eq 'OperatingSystem' -and (-not $isProtected -or -not $hasRecovery)) {
-            $allCompliant = $false
+        if ($v.VolumeType -eq 'OperatingSystem') {
+            $osVolumeCount++
+            if (-not $isProtected -or -not $hasRecovery) {
+                $allCompliant = $false
+            }
         }
         $rows.Add([ordered]@{
                 mount_point             = $v.MountPoint
@@ -44,14 +48,24 @@ try {
             })
     }
 
-    [ordered]@{
+    $reason = $null
+    if ($osVolumeCount -eq 0) {
+        $allCompliant = $false
+        $reason = 'No OperatingSystem volume returned by Get-BitLockerVolume'
+    }
+
+    $report = [ordered]@{
         timestamp = (Get-Date).ToUniversalTime().ToString('o')
         hostname  = $env:COMPUTERNAME
         available = $true
         compliant = $allCompliant
         volumes   = $rows.ToArray()
         note      = 'Recovery key passwords are intentionally never emitted.'
-    } | ConvertTo-Json -Depth 5 -Compress
+    }
+    if ($null -ne $reason) {
+        $report['reason'] = $reason
+    }
+    $report | ConvertTo-Json -Depth 5 -Compress
 
     if ($allCompliant) {
         exit 0

@@ -38,6 +38,9 @@ try {
     $shouldPrompt = ($reasons.Count -gt 0) -or ($uptimeDays -ge $MinUptimeDays)
 
     $cleanMsg = ($Message -replace '[^A-Za-z0-9 .,:\-_!?()\[\]]', '').Trim()
+    if ([string]::IsNullOrWhiteSpace($cleanMsg)) {
+        $cleanMsg = 'IT Maintenance: Please save your work and restart your computer.'
+    }
     if ($cleanMsg.Length -gt 240) { $cleanMsg = $cleanMsg.Substring(0, 240) }
 
     $sent = $false
@@ -48,6 +51,7 @@ try {
             $prevEap = $ErrorActionPreference
             try {
                 $ErrorActionPreference = 'Continue'
+                Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
                 $null = & $msgExe '*' /TIME:300 $cleanMsg 2>&1
                 $msgExit = $LASTEXITCODE
                 $sent = ($msgExit -eq 0)

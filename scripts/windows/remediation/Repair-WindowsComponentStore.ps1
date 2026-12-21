@@ -49,8 +49,10 @@ try {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $dismOut = ((& dism.exe @dismArgs 2>&1 | ForEach-Object { "$_" }) -join "`n").Trim()
         $dismCode = $LASTEXITCODE
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $sfcRaw = & sfc.exe @sfcArgs 2>&1
         $sfcCode = $LASTEXITCODE
         # SFC emits UTF-16LE-style null bytes on some consoles; strip \0 cleanly.

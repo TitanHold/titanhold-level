@@ -54,19 +54,28 @@ try {
 
     $rows = $stale.ToArray()
     if ($Format -eq 'json') {
-        [IO.File]::WriteAllText($outPath, ($rows | ConvertTo-Json -Depth 4), $utf8NoBom)
+        $json = if ($rows.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($rows) -Depth 4 }
+        [IO.File]::WriteAllText($outPath, $json, $utf8NoBom)
     }
     else {
-        $csv = $rows | ConvertTo-Csv -NoTypeInformation
-        [IO.File]::WriteAllText($outPath, (($csv -join "`n") + "`n"), $utf8NoBom)
+        if ($rows.Count -eq 0) {
+            [IO.File]::WriteAllText($outPath, "id,hostname,last_seen_at,days_offline`n", $utf8NoBom)
+        }
+        else {
+            $csv = $rows | ConvertTo-Csv -NoTypeInformation
+            [IO.File]::WriteAllText($outPath, (($csv -join "`n") + "`n"), $utf8NoBom)
+        }
     }
 
     Write-Output "Found $($rows.Count) stale device(s) (>= $DaysStale days). Exported to $outPath"
-    Disconnect-LevelApi
     exit 0
 }
 catch {
-    Disconnect-LevelApi
     Write-Error "Stale device report failed: $($_.Exception.Message)"
     exit 1
+}
+finally {
+    if (Get-Command -Name 'Disconnect-LevelApi' -ErrorAction SilentlyContinue) {
+        Disconnect-LevelApi
+    }
 }

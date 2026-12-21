@@ -29,7 +29,7 @@ If `python` is installed directly on your `PATH`, you may substitute `python` fo
 
 GitHub Actions (`.github/workflows/ci.yml`) runs three required jobs on every push to `main` and every pull request:
 
-1. **Repo Schema, Hygiene & ShellCheck** (`ubuntu-latest`): runs `tools/validate_repo.py` (BOM, LF, secrets, schemas, duplicate IDs, relative links, catalog freshness, skill frontmatter) and `shellcheck` whenever `.sh` scripts exist.
+1. **Repo Schema, Hygiene & ShellCheck** (`ubuntu-latest`): runs `tools/validate_repo.py` (BOM, LF, secrets, schemas, duplicate IDs, relative links, catalog freshness, skill frontmatter) and `tools/build_catalog.py --check`, plus `shellcheck` whenever `.sh` scripts exist. (`tools/validate_repo.py` also checks catalog freshness locally.)
 2. **Windows PowerShell 5.1 AST, Tests & PSScriptAnalyzer** (`windows-latest`).
 3. **PowerShell 7 AST, Tests & PSScriptAnalyzer** (`windows-latest`).
 

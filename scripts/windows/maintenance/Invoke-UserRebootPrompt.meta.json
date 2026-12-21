@@ -1,7 +1,7 @@
 {
   "id": "invoke-user-reboot-prompt",
   "name": "Invoke User Reboot Prompt",
-  "description": "Checks pending reboot flags and uptime threshold, then sends a non-blocking msg.exe notice to interactive sessions.",
+  "description": "Checks pending reboot flags and uptime threshold, then displays an interactive popup notification to logged-on sessions via msg.exe (external UI side effect; pass -DryRun for read-only evaluation).",
   "version": "1.0.0",
   "platform": "windows",
   "language": "powershell",

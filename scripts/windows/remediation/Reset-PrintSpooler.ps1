@@ -32,10 +32,13 @@ try {
         exit 0
     }
 
+    $wasRunning = ($svc.Status -eq 'Running')
+    $isDisabled = ($svc.StartType -eq 'Disabled')
+    $restartError = $null
     $deleted = 0
     $skipped = 0
     try {
-        if ($svc.Status -eq 'Running') {
+        if ($wasRunning) {
             Stop-Service -Name 'Spooler' -Force -ErrorAction Stop
             $svc.Refresh()
             $svc.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, (New-TimeSpan -Seconds 20))
@@ -54,11 +57,24 @@ try {
         }
     }
     finally {
-        Start-Service -Name 'Spooler' -ErrorAction Stop
-        $svc.Refresh()
-        $svc.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running, (New-TimeSpan -Seconds 20))
+        if ($wasRunning -and -not $isDisabled) {
+            try {
+                Start-Service -Name 'Spooler' -ErrorAction Stop
+                $svc.Refresh()
+                $svc.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running, (New-TimeSpan -Seconds 20))
+            }
+            catch {
+                $restartError = $_.Exception.Message
+            }
+        }
     }
 
+    if ($null -ne $restartError) {
+        Write-Error "Failed to restart Print Spooler: $restartError"
+        exit 1
+    }
+
+    $svc.Refresh()
     [ordered]@{
         timestamp     = (Get-Date).ToUniversalTime().ToString('o')
         hostname      = $env:COMPUTERNAME

@@ -71,6 +71,7 @@ function Get-PowerSettingIndex {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $lines = @(& powercfg.exe /qh SCHEME_CURRENT $SubgroupGuid $SettingGuid 2>&1 | ForEach-Object { "$_" })
         $exitCode = $LASTEXITCODE
     }
@@ -82,15 +83,18 @@ function Get-PowerSettingIndex {
         return [ordered]@{ available = $false; ac = $null; dc = $null }
     }
 
+    $vals = New-Object System.Collections.Generic.List[int64]
+    foreach ($line in $lines) {
+        if ($line -match ':\s*0x([0-9a-fA-F]{1,8})\s*$') {
+            $vals.Add([Convert]::ToInt64($Matches[1], 16))
+        }
+    }
+
     $ac = $null
     $dc = $null
-    foreach ($line in $lines) {
-        if ($line -match 'Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)') {
-            $ac = [Convert]::ToInt64($Matches[1], 16)
-        }
-        elseif ($line -match 'Current DC Power Setting Index:\s*0x([0-9a-fA-F]+)') {
-            $dc = [Convert]::ToInt64($Matches[1], 16)
-        }
+    if ($vals.Count -ge 2) {
+        $ac = $vals[$vals.Count - 2]
+        $dc = $vals[$vals.Count - 1]
     }
 
     return [ordered]@{
@@ -116,10 +120,12 @@ function Set-PowerSettingIndex {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $null = & powercfg.exe /setacvalueindex SCHEME_CURRENT $SubgroupGuid $SettingGuid $Value 2>&1
         $acExit = $LASTEXITCODE
         $dcExit = 0
         if ($SetDc) {
+            Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
             $null = & powercfg.exe /setdcvalueindex SCHEME_CURRENT $SubgroupGuid $SettingGuid $Value 2>&1
             $dcExit = $LASTEXITCODE
         }
@@ -135,6 +141,7 @@ function Test-ModernStandbyState {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $raw = ((@(& powercfg.exe /a 2>&1 | ForEach-Object { "$_" }) -join "`n"))
     }
     finally {
@@ -152,8 +159,17 @@ function Get-HibernateRegistryState {
     $powerKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power'
     if (Test-Path -LiteralPath $powerKey) {
         $item = Get-ItemProperty -LiteralPath $powerKey -Name 'HiberbootEnabled' -ErrorAction SilentlyContinue
-        if ($null -ne $item) {
+        if ($null -ne $item -and $null -ne $item.PSObject.Properties['HiberbootEnabled']) {
             $hiberBoot = [int]$item.HiberbootEnabled
+        }
+    }
+
+    $hiberRegEnabled = $null
+    $hiberPowerKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power'
+    if (Test-Path -LiteralPath $hiberPowerKey) {
+        $hiberItem = Get-ItemProperty -LiteralPath $hiberPowerKey -Name 'HibernateEnabled' -ErrorAction SilentlyContinue
+        if ($null -ne $hiberItem -and $null -ne $hiberItem.PSObject.Properties['HibernateEnabled']) {
+            $hiberRegEnabled = [int]$hiberItem.HibernateEnabled
         }
     }
 
@@ -161,6 +177,7 @@ function Get-HibernateRegistryState {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $raw = ((@(& powercfg.exe /a 2>&1 | ForEach-Object { "$_" }) -join "`n"))
     }
     finally {
@@ -172,9 +189,10 @@ function Get-HibernateRegistryState {
     }
 
     return [ordered]@{
-        hiberboot_enabled   = $hiberBoot
-        hibernate_available = $hiberAvailable
-        hiberfil_present    = $hiberFilePresent
+        hiberboot_enabled     = $hiberBoot
+        hibernate_reg_enabled = $hiberRegEnabled
+        hibernate_available   = $hiberAvailable
+        hiberfil_present      = $hiberFilePresent
     }
 }
 
@@ -206,6 +224,7 @@ try {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $activeScheme = ((@(& powercfg.exe /getactivescheme 2>&1 | ForEach-Object { "$_" }) -join ' ').Trim())
     }
     finally {
@@ -217,8 +236,12 @@ try {
     $settingReports = New-Object System.Collections.Generic.List[object]
     $applyFailures = New-Object System.Collections.Generic.List[string]
 
+    $sleepAvailableCount = 0
     foreach ($t in $targets) {
         $state = Get-PowerSettingIndex -SubgroupGuid $t.subgroup -SettingGuid $t.setting
+        if ($t.subgroup -eq $SUB_SLEEP -and $state.available) {
+            $sleepAvailableCount++
+        }
         $acDrift = ($state.available -and $null -ne $state.ac -and $state.ac -ne $t.desired)
         $dcDrift = ($IncludeBattery -and $state.available -and $null -ne $state.dc -and $state.dc -ne $t.desired)
         $changed = $false
@@ -246,10 +269,15 @@ try {
             })
     }
 
+    if ($sleepAvailableCount -eq 0) {
+        $applyFailures.Add('powercfg_parse_failed')
+    }
+
     if (-not $readOnly) {
         $prevEap = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'Continue'
+            Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
             $null = & powercfg.exe /setactive SCHEME_CURRENT 2>&1
             if ($LASTEXITCODE -ne 0) {
                 $applyFailures.Add('powercfg_setactive')
@@ -263,16 +291,19 @@ try {
     # Optional: disable hibernate & Fast Startup
     $hibernateReport = Get-HibernateRegistryState
     if ($DisableHibernate) {
-        $hiberDrift = ($hibernateReport.hibernate_available -or ($hibernateReport.hiberboot_enabled -eq 1))
+        $hibernateActive = ($hibernateReport.hiberfil_present -or ($hibernateReport.hibernate_reg_enabled -eq 1) -or $hibernateReport.hibernate_available)
+        $hiberBootDrift = ($null -eq $hibernateReport.hiberboot_enabled -or $hibernateReport.hiberboot_enabled -ne 0)
+        $hiberDrift = ($hibernateActive -or $hiberBootDrift)
         if ($hiberDrift) {
             if ($readOnly) {
-                if ($hibernateReport.hibernate_available) { $driftItems.Add('hibernate_enabled') }
-                if ($hibernateReport.hiberboot_enabled -eq 1) { $driftItems.Add('hiberboot_enabled=1') }
+                if ($hibernateActive) { $driftItems.Add('hibernate_enabled') }
+                if ($hiberBootDrift) { $driftItems.Add("hiberboot_enabled=$($hibernateReport.hiberboot_enabled)") }
             }
             else {
                 $prevEap = $ErrorActionPreference
                 try {
                     $ErrorActionPreference = 'Continue'
+                    Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
                     $null = & powercfg.exe /hibernate off 2>&1
                     if ($LASTEXITCODE -ne 0) {
                         $applyFailures.Add('powercfg_hibernate_off')
@@ -323,7 +354,16 @@ try {
             else {
                 try {
                     Set-NetAdapterPowerManagement -Name $nic.Name -AllowComputerToTurnOffDevice 'Disabled' -ErrorAction Stop
-                    $nicReports.Add([ordered]@{ name = $nic.Name; allow_turn_off = 'Disabled'; changed = $true })
+                    $postPm = Get-NetAdapterPowerManagement -Name $nic.Name -ErrorAction Stop
+                    $postProp = $postPm.PSObject.Properties['AllowComputerToTurnOffDevice']
+                    $postVal = if ($null -ne $postProp) { [string]$postProp.Value } else { 'Unavailable' }
+                    if ($postVal -ne 'Disabled' -and $postVal -ne 'Unsupported') {
+                        $driftItems.Add("nic_power_save:$($nic.Name)=$postVal")
+                        $nicReports.Add([ordered]@{ name = $nic.Name; allow_turn_off = $postVal; changed = ($postVal -ne $currentVal) })
+                    }
+                    else {
+                        $nicReports.Add([ordered]@{ name = $nic.Name; allow_turn_off = $postVal; changed = $true })
+                    }
                 }
                 catch {
                     $applyFailures.Add("nic:$($nic.Name)")
@@ -345,8 +385,10 @@ try {
             }
         }
         if ($DisableHibernate) {
-            if ($hibernateReport.hibernate_available) { $driftItems.Add('hibernate_enabled') }
-            if ($hibernateReport.hiberboot_enabled -eq 1) { $driftItems.Add('hiberboot_enabled=1') }
+            $postHibernateActive = ($hibernateReport.hiberfil_present -or ($hibernateReport.hibernate_reg_enabled -eq 1) -or $hibernateReport.hibernate_available)
+            $postHiberBootDrift = ($null -eq $hibernateReport.hiberboot_enabled -or $hibernateReport.hiberboot_enabled -ne 0)
+            if ($postHibernateActive) { $driftItems.Add('hibernate_enabled') }
+            if ($postHiberBootDrift) { $driftItems.Add("hiberboot_enabled=$($hibernateReport.hiberboot_enabled)") }
         }
     }
 

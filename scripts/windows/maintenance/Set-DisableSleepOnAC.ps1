@@ -27,8 +27,10 @@ try {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $null = & powercfg.exe /change standby-timeout-ac 0 2>&1
         $standbyExit = $LASTEXITCODE
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $null = & powercfg.exe /change hibernate-timeout-ac 0 2>&1
         $hibernateExit = $LASTEXITCODE
     }
