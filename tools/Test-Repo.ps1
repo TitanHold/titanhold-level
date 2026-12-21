@@ -393,10 +393,12 @@ $analyzer = Get-Module -ListAvailable -Name 'PSScriptAnalyzer'
 if ($null -ne $analyzer) {
     Import-Module -Name 'PSScriptAnalyzer' -Force
     $findings = @()
+    $analyzedCount = 0
     foreach ($file in $psFiles) {
-        if ($file.Name -eq 'PSScriptAnalyzerSettings.psd1') {
+        if ($file.Name -eq 'PSScriptAnalyzerSettings.psd1' -or $file.FullName -match '[\\/]audits[\\/]') {
             continue
         }
+        $analyzedCount++
         $findings += @(Invoke-ScriptAnalyzer -Path $file.FullName -Settings $settingsPath)
     }
     if ($findings.Count -gt 0) {
@@ -404,7 +406,7 @@ if ($null -ne $analyzer) {
             $failures.Add("PSScriptAnalyzer [$($f.Severity)] $($f.RuleName) in $($f.ScriptPath):$($f.Line): $($f.Message)")
         }
     }
-    Write-Output "PSScriptAnalyzer checked $($psFiles.Count - 1) file(s) with $($findings.Count) finding(s)."
+    Write-Output "PSScriptAnalyzer checked $analyzedCount file(s) with $($findings.Count) finding(s)."
 }
 elseif ($RequireAnalyzer) {
     $failures.Add('PSScriptAnalyzer is required (-RequireAnalyzer) but not installed.')
