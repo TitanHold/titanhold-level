@@ -19,12 +19,16 @@
       {
         "name": "security_posture_snapshot",
         "script_ref": "scripts/windows/security/Get-SecurityPosture.ps1",
-        "interval_minutes": 1440
+        "interval_minutes": 1440,
+        "alert_on_exit_code_nonzero": false,
+        "notes": "Snapshot-only inventory script; always exits 0 on successful collection."
       },
       {
         "name": "powershell_logging_audit",
         "script_ref": "scripts/windows/security/Get-PowerShellLoggingStatus.ps1",
-        "interval_minutes": 1440
+        "parameters": { "CheckOnly": true },
+        "interval_minutes": 1440,
+        "alert_on_exit_code_nonzero": true
       },
       {
         "name": "exposed_credential_filenames",
@@ -33,7 +37,7 @@
         "alert_on_exit_code_nonzero": true
       }
     ],
-    "notes": "For Windows MFA enforcement checks (e.g., Entra/Duo/Windows Hello), verify the exact MFA provider check required by your tenant."
+    "notes": "The filename and blueprint ID retain 'mfa' for link stability; this blueprint does not include a built-in MFA provider check. For Windows MFA enforcement checks (e.g., Entra/Duo/Windows Hello), verify the exact MFA provider check required by your tenant."
   },
   "ui_setup_steps": [
     "Upload the referenced security audit scripts to the Level.io Script Library.",

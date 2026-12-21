@@ -19,9 +19,10 @@ try {
     $crashEvents = @()
     try {
         $crashEvents = @(Get-WinEvent -FilterHashtable @{
-                LogName   = 'System'
-                Id        = @(41, 1001)
-                StartTime = $cutoff
+                LogName      = 'System'
+                ProviderName = @('Microsoft-Windows-Kernel-Power', 'Microsoft-Windows-WER-SystemErrorReporting')
+                Id           = @(41, 1001)
+                StartTime    = $cutoff
             } -MaxEvents 50 -ErrorAction Stop | Where-Object {
                 ($_.Id -eq 41 -and $_.ProviderName -eq 'Microsoft-Windows-Kernel-Power') -or
                 ($_.Id -eq 1001 -and $_.ProviderName -eq 'Microsoft-Windows-WER-SystemErrorReporting')

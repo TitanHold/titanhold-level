@@ -28,6 +28,27 @@ Always emit an explicit `exit 0` or `exit 1` (or higher) in `try`/`catch` blocks
   - Under a script action's **Additional options**, **Assign action output to variable** captures full `stdout` into an automation variable for downstream steps.
   - Inline script-variable assignment syntax: `Write-Output "{{script_variable_name=value}}"` on its own line (reported by Level.io docs search results and `coolnetworks/COOLForge`; **Verify in tenant** before relying on it over `Assign action output to variable` or JSON `stdout`).
 
+### Safe `{{VariableName}}` Binding for `param()` Scripts
+
+Because Level.io substitutes `{{VariableName}}` **before** PowerShell parses the script, never place a placeholder directly inside a `param()` default (e.g., `param([string]$ServiceName = '{{service_name}}')` breaks out on any `'`, `"`, or closing parenthesis and allows command injection).
+
+Instead, wrap the value in a **single-quoted here-string** (`@' ... '@`) and validate it strictly with regex or an allowlist before passing it to the script logic (note: reject inputs containing a newline followed by `'@`):
+
+```powershell
+$rawServiceName = @'
+{{service_name}}
+'@
+$rawServiceName = $rawServiceName.Trim()
+if ($rawServiceName -notmatch '^[A-Za-z0-9_.\-]{1,256}$') {
+    Write-Error 'Invalid service name format.'
+    exit 1
+}
+```
+
+### Custom Field Reference Prefix (`cf_`)
+
+When referencing custom fields as template variables in Level.io scripts or automations, Level.io uses the `cf_` prefix (for example, a custom field named `last_inventory_utc` is referenced as `{{cf_last_inventory_utc}}`). Verify exact generated variable names via the `{x}` variable picker in the tenant UI.
+
 ## Built-in System Variables (`level_*`)
 
 Read-only built-in variables share the `level_` prefix:

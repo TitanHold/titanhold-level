@@ -7,9 +7,11 @@
 .PARAMETER ServiceName
     Internal Windows service name (not display name), e.g., Spooler.
 .PARAMETER MaxAttempts
-    Maximum start/restart attempts (1..5, default: 2).
+    Maximum start/restart attempts (1..3, default: 2).
 .PARAMETER WaitSeconds
-    Seconds to wait for Running status per attempt (5..60, default: 20).
+    Seconds to wait for Running status per attempt (5..25, default: 20).
+.PARAMETER ForceRestart
+    Restart the service even if it is already in the Running state.
 .PARAMETER DryRun
     Report current service status without restarting or starting it.
 #>
@@ -19,12 +21,15 @@ param(
     [string]$ServiceName,
 
     [Parameter(Mandatory = $false)]
-    [ValidateRange(1, 5)]
+    [ValidateRange(1, 3)]
     [int]$MaxAttempts = 2,
 
     [Parameter(Mandatory = $false)]
-    [ValidateRange(5, 60)]
+    [ValidateRange(5, 25)]
     [int]$WaitSeconds = 20,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$ForceRestart,
 
     [Parameter(Mandatory = $false)]
     [switch]$DryRun
@@ -40,6 +45,11 @@ try {
         exit 1
     }
 
+    if ($trimmedName -ieq 'Level') {
+        Write-Error "Refusing to restart or stop the Level.io agent service ('Level')."
+        exit 1
+    }
+
     $svc = Get-Service -Name $trimmedName -ErrorAction SilentlyContinue
     if ($null -eq $svc) {
         $missing = [ordered]@{
@@ -50,6 +60,11 @@ try {
         }
         $missing | ConvertTo-Json -Depth 4 -Compress
         exit 2
+    }
+
+    if ($svc.Name -ieq 'Level') {
+        Write-Error "Refusing to restart or stop the Level.io agent service ('Level')."
+        exit 1
     }
 
     if ($DryRun) {
@@ -76,6 +91,19 @@ try {
         exit 1
     }
 
+    $svc.Refresh()
+    if ($svc.Status -eq 'Running' -and -not $ForceRestart) {
+        $alreadyRunning = [ordered]@{
+            timestamp    = (Get-Date).ToUniversalTime().ToString('o')
+            hostname     = $env:COMPUTERNAME
+            service_name = $svc.Name
+            attempts     = 0
+            status       = 'already_running'
+        }
+        $alreadyRunning | ConvertTo-Json -Depth 4 -Compress
+        exit 0
+    }
+
     $attempt = 0
     $lastError = $null
     $timeout = New-TimeSpan -Seconds $WaitSeconds
@@ -84,7 +112,7 @@ try {
         $attempt++
         try {
             $svc.Refresh()
-            if ($svc.Status -eq 'Running') {
+            if ($svc.Status -eq 'Running' -and $ForceRestart) {
                 Restart-Service -Name $svc.Name -Force -ErrorAction Stop
             }
             else {

@@ -13,6 +13,10 @@
     1 = Microsoft Entra ID (Azure AD), 2 = Active Directory.
 .PARAMETER AdministratorAccountName
     Optional custom local administrator account name (defaults to built-in Administrator if omitted).
+.PARAMETER PostAuthenticationActions
+    Action taken after LAPS password authentication delay: 0=None, 1=Reset password (default), 3=Reset and logoff, 5=Reset and reboot, 11=Reset, logoff, and reboot.
+.PARAMETER Force
+    Allow applying BackupDirectory=1 even when the host is not Microsoft Entra ID joined.
 .PARAMETER DryRun
     Report current LAPS policy settings and Entra join state without writing changes.
 #>
@@ -32,6 +36,13 @@ param(
 
     [Parameter(Mandatory = $false)]
     [string]$AdministratorAccountName = '',
+
+    [Parameter(Mandatory = $false)]
+    [ValidateSet(0, 1, 3, 5, 11)]
+    [int]$PostAuthenticationActions = 1,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$Force,
 
     [Parameter(Mandatory = $false)]
     [switch]$DryRun
@@ -61,15 +72,23 @@ try {
     }
 
     $entraJoined = $null
+    $prevEap = $ErrorActionPreference
     try {
-        $prevEap = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
+        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
         $dsreg = ((& dsregcmd.exe /status 2>&1 | ForEach-Object { "$_" }) -join "`n")
-        $ErrorActionPreference = $prevEap
-        $entraJoined = ($dsreg -match 'AzureAdJoined\s*:\s*YES')
+        if ($LASTEXITCODE -eq 0) {
+            $entraJoined = ($dsreg -match 'AzureAdJoined\s*:\s*YES')
+        }
+        else {
+            $entraJoined = $null
+        }
     }
     catch {
         $entraJoined = $null
+    }
+    finally {
+        $ErrorActionPreference = $prevEap
     }
 
     $current = [ordered]@{
@@ -93,10 +112,16 @@ try {
                 password_length    = $PasswordLength
                 password_age_days  = $PasswordAgeDays
                 admin_account_name = if ($cleanAdmin) { $cleanAdmin } else { '(default built-in)' }
+                post_auth_actions  = $PostAuthenticationActions
             }
             dry_run      = $true
         } | ConvertTo-Json -Depth 5 -Compress
         exit 0
+    }
+
+    if ($BackupDirectory -eq 1 -and $entraJoined -ne $true -and -not $Force) {
+        Write-Error "Host is not Microsoft Entra ID joined (AzureAdJoined != YES). Pass -Force to apply BackupDirectory=1 anyway, or use -BackupDirectory 2 for Active Directory."
+        exit 1
     }
 
     if (-not (Test-Path -LiteralPath $policyPath)) {
@@ -109,7 +134,7 @@ try {
     $null = New-ItemProperty -Path $policyPath -Name 'PasswordComplexity' -PropertyType DWord -Value 4 -Force
     $null = New-ItemProperty -Path $policyPath -Name 'ADPasswordEncryptionEnabled' -PropertyType DWord -Value 1 -Force
     $null = New-ItemProperty -Path $policyPath -Name 'PostAuthenticationResetDelay' -PropertyType DWord -Value 8 -Force
-    $null = New-ItemProperty -Path $policyPath -Name 'PostAuthenticationActions' -PropertyType DWord -Value 3 -Force
+    $null = New-ItemProperty -Path $policyPath -Name 'PostAuthenticationActions' -PropertyType DWord -Value $PostAuthenticationActions -Force
     if ($cleanAdmin -ne '') {
         $null = New-ItemProperty -Path $policyPath -Name 'AdministratorAccountName' -PropertyType String -Value $cleanAdmin -Force
     }
@@ -121,12 +146,13 @@ try {
     }
 
     [ordered]@{
-        timestamp        = (Get-Date).ToUniversalTime().ToString('o')
-        hostname         = $env:COMPUTERNAME
-        entra_joined     = $entraJoined
-        policy_processed = $policyProcessed
-        status           = 'configured'
-        note             = 'Verify Microsoft Entra LAPS tenant toggle is enabled if BackupDirectory=1.'
+        timestamp         = (Get-Date).ToUniversalTime().ToString('o')
+        hostname          = $env:COMPUTERNAME
+        entra_joined      = $entraJoined
+        post_auth_actions = $PostAuthenticationActions
+        policy_processed  = $policyProcessed
+        status            = 'configured'
+        note              = 'Verify Microsoft Entra LAPS tenant toggle is enabled if BackupDirectory=1.'
     } | ConvertTo-Json -Depth 4 -Compress
     exit 0
 }

@@ -20,6 +20,17 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 try {
+    $nameRegex = $null
+    if ($NameFilter -ne '') {
+        try {
+            $nameRegex = New-Object System.Text.RegularExpressions.Regex($NameFilter, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase, [TimeSpan]::FromSeconds(2))
+        }
+        catch {
+            Write-Error "Invalid NameFilter regex '$NameFilter': $($_.Exception.Message)"
+            exit 1
+        }
+    }
+
     $regPaths = @(
         'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
         'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
@@ -35,7 +46,7 @@ try {
             continue
         }
         $displayName = ([string]$nameProp.Value).Trim()
-        if ($NameFilter -ne '' -and $displayName -notmatch $NameFilter) {
+        if ($null -ne $nameRegex -and -not $nameRegex.IsMatch($displayName)) {
             continue
         }
         $verProp = $item.PSObject.Properties['DisplayVersion']

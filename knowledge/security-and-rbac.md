@@ -6,6 +6,7 @@ Last verified: **2026-12-21**.
 
 - Create dedicated keys under **Settings → API keys** — one key per integration or workflow.
 - **Read-Only keys** for reporting, exports, dashboards, and initial AI/MCP testing (`api/mcp/README.md`).
+  - **Recovery key exposure warning**: Even a Read-Only API key may still expose plaintext BitLocker/FileVault recovery keys via `GET /v2/devices?include_recovery_keys=true` (**Verify in tenant RBAC**). Strip or block `include_recovery_keys` in any proxy, report, or MCP wrapper exposing device data to untrusted consumers or LLMs.
 - **Read-Write keys** only for vetted automations requiring mutations (`POST`/`PATCH`/`DELETE`) or authenticated webhook triggers.
 - Store keys in environment variables (`LEVEL_API_KEY`) or a secrets manager; never hardcode them in scripts, `.env` committed to git, or `mcp_config.json`.
 - Remember: Level.io API v2 uses `Authorization: <RAW_API_KEY>` (no `Bearer ` prefix).

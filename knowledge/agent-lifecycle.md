@@ -46,7 +46,7 @@ Deep cleanup if files or processes linger:
 ```powershell
 #Requires -RunAsAdministrator
 & 'C:\Program Files\Level\level.exe' --action uninstall
-Get-Process level -ErrorAction SilentlyContinue | Wait-Process -Name Level -Timeout 20
+Get-Process -Name 'level' -ErrorAction SilentlyContinue | Wait-Process -Timeout 20
 Remove-Item 'C:\Program Files\Level' -Recurse -Force
 ```
 

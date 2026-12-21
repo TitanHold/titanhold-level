@@ -1,8 +1,8 @@
 {
   "id": "get-admin-logon-events",
   "name": "Get Admin & Failed Logon Events",
-  "description": "Counts recent Security Event Log failed logons (4625) or privileged logons (4672) and alerts when reaching a threshold.",
-  "version": "1.0.0",
+  "description": "Counts recent Security Event Log failed logons (4625) or privileged logons (4672, filtering out SYSTEM/service/machine accounts) and alerts when reaching a threshold.",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "security",

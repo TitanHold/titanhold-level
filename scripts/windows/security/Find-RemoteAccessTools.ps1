@@ -15,12 +15,13 @@ $ErrorActionPreference = 'Stop'
 
 try {
     $signatures = [ordered]@{
+        'Level'         = '^Level(\s+Agent\s+Service)?$'
         'AnyDesk'       = 'AnyDesk'
         'TeamViewer'    = 'TeamViewer'
         'Splashtop'     = 'Splashtop'
         'RustDesk'      = 'RustDesk'
         'ScreenConnect' = 'ScreenConnect|ConnectWise Control'
-        'LogMeIn'       = 'LogMeIn|GoToAssist|Rescue'
+        'LogMeIn'       = '\b(LogMeIn|GoToAssist|LogMeIn\s*Rescue)\b'
         'MeshAgent'     = 'MeshAgent|MeshCentral'
         'UltraViewer'   = 'UltraViewer'
         'RealVNC'       = 'RealVNC|vncserver'

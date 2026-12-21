@@ -1,8 +1,8 @@
 {
   "id": "clear-stale-user-profile",
   "name": "Clear Stale User Profiles",
-  "description": "Audits or removes unloaded, non-special Windows user profiles older than MinAgeDays using native Win32_UserProfile CIM objects.",
-  "version": "1.0.0",
+  "description": "Audits or removes unloaded, non-special Windows user profiles older than MinAgeDays using native Win32_UserProfile CIM objects, with built-in SID/RID protection and FILETIME epoch guards.",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "maintenance",

@@ -27,7 +27,7 @@ Pass `-MutatesSystem` if the script modifies the endpoint (adds a `-DryRun` flag
    - Start with `Set-StrictMode -Version Latest` and `$ErrorActionPreference = 'Stop'`.
    - Always call explicit `exit 0` (success) or non-zero (`exit 1`, `exit 2`).
    - Assume **`LOCAL SYSTEM`** execution unless `run_as` is `current_user`.
-   - Treat `{{VariableName}}` values as untrusted strings (validate with allowlists/regex; never pass to `Invoke-Expression`).
+   - Treat `{{VariableName}}` values as untrusted strings (validate with allowlists/regex; never pass to `Invoke-Expression`). When wrapping a `param()` script in Level.io, bind placeholders with a single-quoted here-string (`@' ... '@`) followed by strict regex/allowlist validation — never place `{{VariableName}}` directly inside `param([string]$X = '{{var}}')`. See [scripting-and-variables.md](../knowledge/scripting-and-variables.md) for the full pattern and `cf_` custom field prefix convention.
    - Provide `-DryRun` on mutating scripts (and `-CheckOnly` for drift monitors).
    - Keep runtime under **100 seconds** or set `timeout_seconds` explicitly in `.meta.json`.
 4. **Keep metadata complete**: Verify every field in `<ScriptName>.meta.json` matches [script-meta.schema.json](../schemas/script-meta.schema.json).

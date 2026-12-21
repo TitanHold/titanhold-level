@@ -30,13 +30,20 @@ $ErrorActionPreference = 'Stop'
 
 try {
     $eventId = if ($EventType -eq 'FailedLogon') { 4625 } else { 4672 }
+    $maxEvents = if ($EventType -eq 'FailedLogon') {
+        [math]::Max($Threshold, 200)
+    }
+    else {
+        [math]::Min([math]::Max($Threshold * 10, 2000), 50000)
+    }
+
     $events = @()
     try {
         $events = @(Get-WinEvent -FilterHashtable @{
                 LogName   = 'Security'
                 Id        = $eventId
                 StartTime = (Get-Date).AddHours(-$HoursBack)
-            } -MaxEvents 200 -ErrorAction Stop)
+            } -MaxEvents $maxEvents -ErrorAction Stop)
     }
     catch {
         if ($_.FullyQualifiedErrorId -notmatch 'NoMatchingEventsFound') {
@@ -44,14 +51,38 @@ try {
         }
     }
 
-    $samples = New-Object System.Collections.Generic.List[object]
-    foreach ($ev in ($events | Select-Object -First 10)) {
-        $account = ''
-        if ($ev.Properties.Count -gt 5 -and $EventType -eq 'FailedLogon') {
-            $account = [string]$ev.Properties[5].Value
+    $filteredEvents = New-Object System.Collections.Generic.List[object]
+    $filteredSystemCount = 0
+    foreach ($ev in $events) {
+        if ($EventType -eq 'PrivilegedLogon') {
+            $sid = ''
+            $subjectUser = ''
+            if ($null -ne $ev.Properties) {
+                if ($ev.Properties.Count -gt 0) {
+                    $sid = [string]$ev.Properties[0].Value
+                }
+                if ($ev.Properties.Count -gt 1) {
+                    $subjectUser = [string]$ev.Properties[1].Value
+                }
+            }
+            if ($sid -match '^S-1-5-(18|19|20)$|^S-1-5-(90|96)-' -or $subjectUser -match '\$$') {
+                $filteredSystemCount++
+                continue
+            }
         }
-        elseif ($ev.Properties.Count -gt 1 -and $EventType -eq 'PrivilegedLogon') {
-            $account = [string]$ev.Properties[1].Value
+        $filteredEvents.Add($ev)
+    }
+
+    $samples = New-Object System.Collections.Generic.List[object]
+    foreach ($ev in ($filteredEvents.ToArray() | Select-Object -First 10)) {
+        $account = ''
+        if ($null -ne $ev.Properties) {
+            if ($ev.Properties.Count -gt 5 -and $EventType -eq 'FailedLogon') {
+                $account = [string]$ev.Properties[5].Value
+            }
+            elseif ($ev.Properties.Count -gt 1 -and $EventType -eq 'PrivilegedLogon') {
+                $account = [string]$ev.Properties[1].Value
+            }
         }
         $samples.Add([ordered]@{
                 time_utc = $ev.TimeCreated.ToUniversalTime().ToString('o')
@@ -60,17 +91,19 @@ try {
             })
     }
 
-    $breached = ($events.Count -ge $Threshold)
+    $matchCount = $filteredEvents.Count
+    $breached = ($matchCount -ge $Threshold)
     [ordered]@{
-        timestamp   = (Get-Date).ToUniversalTime().ToString('o')
-        hostname    = $env:COMPUTERNAME
-        event_type  = $EventType
-        event_id    = $eventId
-        hours_back  = $HoursBack
-        threshold   = $Threshold
-        match_count = $events.Count
-        breached    = $breached
-        sample      = $samples.ToArray()
+        timestamp             = (Get-Date).ToUniversalTime().ToString('o')
+        hostname              = $env:COMPUTERNAME
+        event_type            = $EventType
+        event_id              = $eventId
+        hours_back            = $HoursBack
+        threshold             = $Threshold
+        match_count           = $matchCount
+        filtered_system_count = $filteredSystemCount
+        breached              = $breached
+        sample                = $samples.ToArray()
     } | ConvertTo-Json -Depth 5 -Compress
 
     if ($breached) {

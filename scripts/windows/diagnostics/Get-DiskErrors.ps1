@@ -17,16 +17,22 @@ $ErrorActionPreference = 'Stop'
 try {
     $startTime = (Get-Date).AddHours(-$HoursBack)
     $providers = @('disk', 'Ntfs', 'Microsoft-Windows-Ntfs', 'storahci', 'stornvme', 'volmgr', 'partmgr')
-    $filter = @{
+    $errorFilter = @{
         LogName      = 'System'
-        Level        = @(1, 2, 3)
+        Level        = @(1, 2)
+        ProviderName = $providers
+        StartTime    = $startTime
+    }
+    $warningFilter = @{
+        LogName      = 'System'
+        Level        = @(3)
         ProviderName = $providers
         StartTime    = $startTime
     }
 
-    $events = @()
+    $errorEvents = @()
     try {
-        $events = @(Get-WinEvent -FilterHashtable $filter -MaxEvents 100 -ErrorAction Stop)
+        $errorEvents = @(Get-WinEvent -FilterHashtable $errorFilter -MaxEvents 100 -ErrorAction Stop)
     }
     catch {
         if ($_.FullyQualifiedErrorId -notmatch 'NoMatchingEventsFound') {
@@ -34,9 +40,19 @@ try {
         }
     }
 
-    $errorCount = @($events | Where-Object { $_.Level -le 2 }).Count
+    $warningEvents = @()
+    try {
+        $warningEvents = @(Get-WinEvent -FilterHashtable $warningFilter -MaxEvents 100 -ErrorAction Stop)
+    }
+    catch {
+        if ($_.FullyQualifiedErrorId -notmatch 'NoMatchingEventsFound') {
+            throw
+        }
+    }
+
+    $combined = @($errorEvents) + @($warningEvents)
     $sample = New-Object System.Collections.Generic.List[object]
-    foreach ($ev in ($events | Select-Object -First 10)) {
+    foreach ($ev in ($combined | Select-Object -First 10)) {
         $msg = ([string]$ev.Message -replace '\s+', ' ').Trim()
         if ($msg.Length -gt 240) {
             $msg = $msg.Substring(0, 240) + '...'
@@ -51,16 +67,17 @@ try {
     }
 
     $report = [ordered]@{
-        timestamp   = (Get-Date).ToUniversalTime().ToString('o')
-        hostname    = $env:COMPUTERNAME
-        hours_back  = $HoursBack
-        total_found = $events.Count
-        error_count = $errorCount
-        sample      = $sample.ToArray()
+        timestamp     = (Get-Date).ToUniversalTime().ToString('o')
+        hostname      = $env:COMPUTERNAME
+        hours_back    = $HoursBack
+        total_found   = $errorEvents.Count + $warningEvents.Count
+        error_count   = $errorEvents.Count
+        warning_count = $warningEvents.Count
+        sample        = $sample.ToArray()
     }
 
     $report | ConvertTo-Json -Depth 5 -Compress
-    if ($errorCount -gt 0) {
+    if ($errorEvents.Count -gt 0) {
         exit 1
     }
     exit 0
