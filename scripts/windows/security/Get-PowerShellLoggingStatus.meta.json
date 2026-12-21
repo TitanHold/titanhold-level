@@ -1,0 +1,24 @@
+{
+  "id": "get-powershell-logging-status",
+  "name": "Get PowerShell Logging Status",
+  "description": "Checks Windows PowerShell Script Block Logging, Module Logging, and Transcription policy registry settings.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Get-PowerShellLoggingStatus.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [],
+  "exit_codes": {
+    "0": "Audit completed successfully",
+    "1": "Unhandled error"
+  },
+  "tags": ["security", "powershell", "logging", "audit"],
+  "references": ["https://github.com/evily2k/DattoRMM-Scripts"],
+  "last_reviewed": "2026-12-21"
+}

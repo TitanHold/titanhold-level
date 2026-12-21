@@ -26,7 +26,7 @@ Always emit an explicit `exit 0` or `exit 1` (or higher) in `try`/`catch` blocks
 - **Security invariant**: Treat every substituted `{{variable_name}}` value as untrusted input. If a value contains `'`, `"`, `` ` ``, `$()`, or newlines, direct interpolation into a command string can break syntax or cause command injection. Validate or allowlist inputs before using them.
 - **Script output capture**:
   - Under a script action's **Additional options**, **Assign action output to variable** captures full `stdout` into an automation variable for downstream steps.
-  - Note on mapped/inline script variable assignment syntax: official doc snippets vary across versions — **Verify in tenant** before depending on inline assignment expressions rather than `Assign action output to variable` or JSON `stdout`.
+  - Inline script-variable assignment syntax: `Write-Output "{{script_variable_name=value}}"` on its own line (reported by Level.io docs search results and `coolnetworks/COOLForge`; **Verify in tenant** before relying on it over `Assign action output to variable` or JSON `stdout`).
 
 ## Built-in System Variables (`level_*`)
 
@@ -51,6 +51,11 @@ Read-only built-in variables share the `level_` prefix:
 | `level_device_last_boot_at` | Date/Time | Last boot timestamp (ISO 8601) |
 | `level_device_last_seen_at` | Date/Time | Last seen timestamp (ISO 8601) |
 | `level_device_first_seen_at` | Date/Time | First seen timestamp (ISO 8601) |
+| `level_group_id` | Text | Group ID (**Verify in tenant** — reported by community docs) |
+| `level_group_name` | Text | Group name (**Verify in tenant** — reported by community docs) |
+| `level_group_path` | Text | Full group path (**Verify in tenant** — reported by community docs) |
+| `level_tag_names` | Text | Comma-separated tag names (**Verify in tenant** — reported by community docs) |
+| `level_tag_ids` | Text | Comma-separated tag IDs (**Verify in tenant** — reported by community docs) |
 
 ## Timeouts
 

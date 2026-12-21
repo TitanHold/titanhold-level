@@ -1,0 +1,35 @@
+{
+  "id": "get-local-admin-audit",
+  "name": "Get Local Admin Audit",
+  "description": "Enumerates members of local Administrators (SID S-1-5-32-544) and flags principals absent from an optional allowlist.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Get-LocalAdminAudit.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "AllowedPrincipals",
+      "type": "string",
+      "required": false,
+      "default": "",
+      "description": "Optional comma-separated list of authorized admin names (DOM\\User, leaf name, or SID)."
+    }
+  ],
+  "exit_codes": {
+    "0": "Audit succeeded and all members matched allowlist (or no allowlist provided)",
+    "1": "Unauthorized administrator detected or query failed"
+  },
+  "tags": ["security", "local-admins", "compliance", "audit"],
+  "references": [
+    "https://level.io/library/scripts/script-windows-get-local-admins",
+    "https://level.io/library/scripts/script-windows-unauthorized-admins"
+  ],
+  "last_reviewed": "2026-12-21"
+}

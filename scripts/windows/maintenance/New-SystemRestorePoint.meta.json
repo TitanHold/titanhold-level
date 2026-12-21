@@ -1,0 +1,39 @@
+{
+  "id": "new-system-restore-point",
+  "name": "New System Restore Point",
+  "description": "Enables System Restore on the system drive if disabled and creates a labeled MODIFY_SETTINGS restore point.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "maintenance",
+  "script_path": "scripts/windows/maintenance/New-SystemRestorePoint.ps1",
+  "run_as": "system",
+  "timeout_seconds": 120,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "Description",
+      "type": "string",
+      "required": false,
+      "default": "Level.io Pre-Maintenance Restore Point",
+      "description": "Restore point label (sanitized to alphanumeric, spaces, _, ., -)."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Validate description and report target drive without modifying system."
+    }
+  ],
+  "exit_codes": {
+    "0": "Restore point created (or dry-run succeeded)",
+    "1": "Invalid input or restore point creation failed"
+  },
+  "tags": ["maintenance", "restore-point", "backup", "windows"],
+  "references": ["https://level.io/library/scripts/script-windows-create-restore-point"],
+  "last_reviewed": "2026-12-21"
+}

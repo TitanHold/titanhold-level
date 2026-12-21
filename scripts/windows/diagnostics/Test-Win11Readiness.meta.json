@@ -1,0 +1,24 @@
+{
+  "id": "test-win11-readiness",
+  "name": "Test Windows 11 Readiness",
+  "description": "Checks 64-bit OS, RAM, system disk size, CPU cores, UEFI/Secure Boot, and TPM 2.0 readiness without external downloads.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "diagnostics",
+  "script_path": "scripts/windows/diagnostics/Test-Win11Readiness.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [],
+  "exit_codes": {
+    "0": "Core local hardware checks passed (verify CPU model separately)",
+    "1": "One or more checks failed or could not be confirmed"
+  },
+  "tags": ["diagnostics", "windows-11", "upgrade", "hardware"],
+  "references": ["https://level.io/library/scripts/script-windows-11-upgrade-hardware-check"],
+  "last_reviewed": "2026-12-21"
+}

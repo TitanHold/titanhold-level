@@ -1,0 +1,32 @@
+{
+  "id": "reset-windows-update",
+  "name": "Reset Windows Update",
+  "description": "Stops Windows Update services, rotates SoftwareDistribution and catroot2 caches with timestamped backups, and restarts services.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "remediation",
+  "script_path": "scripts/windows/remediation/Reset-WindowsUpdate.ps1",
+  "run_as": "system",
+  "timeout_seconds": 180,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": true,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Inspect service states and cache paths without making changes."
+    }
+  ],
+  "exit_codes": {
+    "0": "Cache reset completed (or dry-run succeeded)",
+    "1": "Reset failed"
+  },
+  "tags": ["remediation", "windows-update", "patching"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

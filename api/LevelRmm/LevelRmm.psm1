@@ -87,14 +87,12 @@ function Get-RetryAfterSeconds {
 
     $response = $prop.Value
     try {
-        # PowerShell 7+ (HttpResponseMessage)
         if ($null -ne $response.Headers -and $null -ne $response.Headers.PSObject.Properties['RetryAfter']) {
             $ra = $response.Headers.RetryAfter
             if ($null -ne $ra -and $null -ne $ra.Delta) {
                 return [int][math]::Ceiling($ra.Delta.TotalSeconds)
             }
         }
-        # Windows PowerShell 5.1 (HttpWebResponse)
         if ($null -ne $response.Headers) {
             $raw = $response.Headers['Retry-After']
             $parsed = 0
@@ -114,9 +112,6 @@ function Connect-LevelApi {
     <#
     .SYNOPSIS
         Configures the module session for Level.io Public REST API v2.
-    .DESCRIPTION
-        Reads the API key from -ApiKey (SecureString) or the LEVEL_API_KEY environment variable.
-        Requires HTTPS base URLs and stores only a SecureString in session state.
     #>
     [CmdletBinding()]
     param(
@@ -365,119 +360,483 @@ function Get-LevelPagedList {
     return $allItems.ToArray()
 }
 
-function Get-LevelDevice {
+# --- Activities ---
+function Get-LevelActivity {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $false)]
-        [string]$Id,
-
-        [Parameter(Mandatory = $false)]
-        [ValidateRange(1, 100)]
-        [int]$Limit = 100
+        [Parameter(Mandatory = $false)][string]$Category,
+        [Parameter(Mandatory = $false)][string]$SourceType,
+        [Parameter(Mandatory = $false)][string]$InvolvingId,
+        [Parameter(Mandatory = $false)][string]$DateFrom,
+        [Parameter(Mandatory = $false)][string]$DateTo,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
     )
 
-    if (-not [string]::IsNullOrWhiteSpace($Id)) {
-        return Invoke-LevelApiRequest -Method 'GET' -Path ("/devices/" + [Uri]::EscapeDataString($Id))
-    }
-    return Get-LevelPagedList -Path '/devices' -Limit $Limit
+    $q = @{}
+    if ($Category) { $q['category'] = $Category }
+    if ($SourceType) { $q['source_type'] = $SourceType }
+    if ($InvolvingId) { $q['involving_id'] = $InvolvingId }
+    if ($DateFrom) { $q['date_from'] = $DateFrom }
+    if ($DateTo) { $q['date_to'] = $DateTo }
+    return Get-LevelPagedList -Path '/activities' -Query $q -Limit $Limit
 }
 
-function Get-LevelGroup {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $false)]
-        [string]$Id,
-
-        [Parameter(Mandatory = $false)]
-        [ValidateRange(1, 100)]
-        [int]$Limit = 100
-    )
-
-    if (-not [string]::IsNullOrWhiteSpace($Id)) {
-        return Invoke-LevelApiRequest -Method 'GET' -Path ("/groups/" + [Uri]::EscapeDataString($Id))
-    }
-    return Get-LevelPagedList -Path '/groups' -Limit $Limit
-}
-
+# --- Alerts ---
 function Get-LevelAlert {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $false)]
-        [string]$Id,
-
-        [Parameter(Mandatory = $false)]
-        [ValidateRange(1, 100)]
-        [int]$Limit = 100
+        [Parameter(Mandatory = $false)][string]$Id,
+        [Parameter(Mandatory = $false)][string]$DeviceId,
+        [Parameter(Mandatory = $false)][string]$Status,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
-        return Invoke-LevelApiRequest -Method 'GET' -Path ("/alerts/" + [Uri]::EscapeDataString($Id))
+        return Invoke-LevelApiRequest -Method 'GET' -Path ('/alerts/' + [Uri]::EscapeDataString($Id))
     }
-    return Get-LevelPagedList -Path '/alerts' -Limit $Limit
-}
 
-function Get-LevelTag {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $false)]
-        [ValidateRange(1, 100)]
-        [int]$Limit = 100
-    )
-
-    return Get-LevelPagedList -Path '/tags' -Limit $Limit
-}
-
-function Get-LevelCustomField {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $false)]
-        [ValidateRange(1, 100)]
-        [int]$Limit = 100
-    )
-
-    return Get-LevelPagedList -Path '/custom-fields' -Limit $Limit
-}
-
-function Get-LevelAutomation {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $false)]
-        [ValidateRange(1, 100)]
-        [int]$Limit = 100
-    )
-
-    return Get-LevelPagedList -Path '/automations' -Limit $Limit
+    $q = @{}
+    if ($DeviceId) { $q['device_id'] = $DeviceId }
+    if ($Status) { $q['status'] = $Status }
+    return Get-LevelPagedList -Path '/alerts' -Query $q -Limit $Limit
 }
 
 function Resolve-LevelAlert {
-    <#
-    .SYNOPSIS
-        Resolves a Level.io alert by ID.
-    .NOTES
-        Confirm exact resolve endpoint verb/path against https://developers.level.io
-        in your tenant before enabling automated bulk alert resolution.
-    #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
-        [Parameter(Mandatory = $true)]
-        [string]$Id
+        [Parameter(Mandatory = $true)][string]$Id
     )
 
-    $encodedId = [Uri]::EscapeDataString($Id)
-    $path = "/alerts/$encodedId/resolve"
+    $path = '/alerts/' + [Uri]::EscapeDataString($Id) + '/resolve'
     if ($PSCmdlet.ShouldProcess("Level alert '$Id'", "POST $path")) {
         return Invoke-LevelApiRequest -Method 'POST' -Path $path
     }
 }
 
+# --- Automations & Webhooks ---
+function Get-LevelAutomation {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+    )
+
+    return Get-LevelPagedList -Path '/automations' -Limit $Limit
+}
+
+function Get-LevelAutomationRun {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $false)][switch]$IncludeSteps
+    )
+
+    $q = @{}
+    if ($IncludeSteps) { $q['include_steps'] = 'true' }
+    return Invoke-LevelApiRequest -Method 'GET' -Path ('/automation-runs/' + [Uri]::EscapeDataString($Id)) -Query $q
+}
+
+function Get-LevelAutomationWebhook {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+    )
+
+    return Get-LevelPagedList -Path '/automations/webhooks' -Limit $Limit
+}
+
+function Invoke-LevelAutomationWebhook {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Token,
+        [Parameter(Mandatory = $true)][string[]]$DeviceIds
+    )
+
+    $path = '/automations/webhooks/' + [Uri]::EscapeDataString($Token)
+    if ($PSCmdlet.ShouldProcess("Level webhook token (redacted) targeting $($DeviceIds.Count) device(s)", 'POST /automations/webhooks/{token}')) {
+        return Invoke-LevelApiRequest -Method 'POST' -Path $path -Body @{ device_ids = @($DeviceIds) }
+    }
+}
+
+# --- Custom Fields & Values ---
+function Get-LevelCustomField {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][string]$Id,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        return Invoke-LevelApiRequest -Method 'GET' -Path ('/custom-fields/' + [Uri]::EscapeDataString($Id))
+    }
+    return Get-LevelPagedList -Path '/custom-fields' -Limit $Limit
+}
+
+function New-LevelCustomField {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $false)][switch]$AdminOnly
+    )
+
+    $body = @{ name = $Name; admin_only = [bool]$AdminOnly }
+    if ($PSCmdlet.ShouldProcess("Custom field '$Name'", 'POST /custom-fields')) {
+        return Invoke-LevelApiRequest -Method 'POST' -Path '/custom-fields' -Body $body
+    }
+}
+
+function Update-LevelCustomField {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $false)][string]$Name,
+        [Parameter(Mandatory = $false)][Nullable[bool]]$AdminOnly
+    )
+
+    $body = @{}
+    if ($PSBoundParameters.ContainsKey('Name')) { $body['name'] = $Name }
+    if ($PSBoundParameters.ContainsKey('AdminOnly') -and $null -ne $AdminOnly) { $body['admin_only'] = [bool]$AdminOnly }
+    if ($body.Count -eq 0) {
+        throw 'Specify at least -Name or -AdminOnly.'
+    }
+
+    $path = '/custom-fields/' + [Uri]::EscapeDataString($Id)
+    if ($PSCmdlet.ShouldProcess("Custom field '$Id'", "PATCH $path")) {
+        return Invoke-LevelApiRequest -Method 'PATCH' -Path $path -Body $body
+    }
+}
+
+function Remove-LevelCustomField {
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id
+    )
+
+    $path = '/custom-fields/' + [Uri]::EscapeDataString($Id)
+    if ($PSCmdlet.ShouldProcess("Custom field '$Id'", "DELETE $path")) {
+        return Invoke-LevelApiRequest -Method 'DELETE' -Path $path
+    }
+}
+
+function Get-LevelCustomFieldValue {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][string]$AssignedToId,
+        [Parameter(Mandatory = $false)][string]$CustomFieldId,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+    )
+
+    $q = @{}
+    if ($AssignedToId) { $q['assigned_to_id'] = $AssignedToId }
+    if ($CustomFieldId) { $q['custom_field_id'] = $CustomFieldId }
+    return Get-LevelPagedList -Path '/custom-field-values' -Query $q -Limit $Limit
+}
+
+function Set-LevelCustomFieldValue {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$CustomFieldId,
+        [Parameter(Mandatory = $true)][string]$AssignedToId,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value,
+        [Parameter(Mandatory = $false)][switch]$Force
+    )
+
+    $body = @{
+        custom_field_id = $CustomFieldId
+        assigned_to_id  = $AssignedToId
+        value           = $Value
+    }
+    if ($Force) { $body['force'] = $true }
+    if ($PSCmdlet.ShouldProcess("Custom field '$CustomFieldId' on '$AssignedToId'", 'PATCH /custom-field-values')) {
+        return Invoke-LevelApiRequest -Method 'PATCH' -Path '/custom-field-values' -Body $body
+    }
+}
+
+function Remove-LevelCustomFieldValue {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$CustomFieldId,
+        [Parameter(Mandatory = $true)][string]$AssignedToId,
+        [Parameter(Mandatory = $false)][switch]$Force
+    )
+
+    $body = @{
+        custom_field_id = $CustomFieldId
+        assigned_to_id  = $AssignedToId
+    }
+    if ($Force) { $body['force'] = $true }
+    if ($PSCmdlet.ShouldProcess("Custom field value '$CustomFieldId' on '$AssignedToId'", 'DELETE /custom-field-values')) {
+        return Invoke-LevelApiRequest -Method 'DELETE' -Path '/custom-field-values' -Body $body
+    }
+}
+
+# --- Devices ---
+function Get-LevelDevice {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][string]$Id,
+        [Parameter(Mandatory = $false)][string]$GroupId,
+        [Parameter(Mandatory = $false)][string]$AncestorGroupId,
+        [Parameter(Mandatory = $false)][string]$TagId,
+        [Parameter(Mandatory = $false)][string]$Hostname,
+        [Parameter(Mandatory = $false)][string]$SerialNumber,
+        [Parameter(Mandatory = $false)]
+        [ValidateSet('operating_system', 'cpus', 'memory', 'disks', 'recovery_keys', 'network_interfaces', 'motherboard', 'security')]
+        [string[]]$Include,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+    )
+
+    $q = @{}
+    if ($null -ne $Include) {
+        foreach ($item in $Include) {
+            $q["include_$item"] = 'true'
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        return Invoke-LevelApiRequest -Method 'GET' -Path ('/devices/' + [Uri]::EscapeDataString($Id)) -Query $q
+    }
+
+    if ($GroupId) { $q['group_id'] = $GroupId }
+    if ($AncestorGroupId) { $q['ancestor_group_id'] = $AncestorGroupId }
+    if ($TagId) { $q['tag_id'] = $TagId }
+    if ($Hostname) { $q['hostname'] = $Hostname }
+    if ($SerialNumber) { $q['serial_number'] = $SerialNumber }
+    return Get-LevelPagedList -Path '/devices' -Query $q -Limit $Limit
+}
+
+function Update-LevelDevice {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $false)][string]$Name,
+        [Parameter(Mandatory = $false)][AllowEmptyString()][string]$Notes,
+        [Parameter(Mandatory = $false)][string]$GroupId
+    )
+
+    $body = @{}
+    if ($PSBoundParameters.ContainsKey('Name')) { $body['name'] = $Name }
+    if ($PSBoundParameters.ContainsKey('Notes')) { $body['notes'] = $Notes }
+    if ($PSBoundParameters.ContainsKey('GroupId')) { $body['group_id'] = $GroupId }
+    if ($body.Count -eq 0) {
+        throw 'Specify at least one of -Name, -Notes, or -GroupId.'
+    }
+
+    $path = '/devices/' + [Uri]::EscapeDataString($Id)
+    if ($PSCmdlet.ShouldProcess("Device '$Id'", "PATCH $path")) {
+        return Invoke-LevelApiRequest -Method 'PATCH' -Path $path -Body $body
+    }
+}
+
+function Remove-LevelDevice {
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id
+    )
+
+    $path = '/devices/' + [Uri]::EscapeDataString($Id)
+    if ($PSCmdlet.ShouldProcess("Device '$Id'", "DELETE $path")) {
+        return Invoke-LevelApiRequest -Method 'DELETE' -Path $path
+    }
+}
+
+# --- Groups ---
+function Get-LevelGroup {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][string]$Id,
+        [Parameter(Mandatory = $false)][string]$ParentId,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        return Invoke-LevelApiRequest -Method 'GET' -Path ('/groups/' + [Uri]::EscapeDataString($Id))
+    }
+
+    $q = @{}
+    if ($ParentId) { $q['parent_id'] = $ParentId }
+    return Get-LevelPagedList -Path '/groups' -Query $q -Limit $Limit
+}
+
+function New-LevelGroup {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $false)][string]$ParentId
+    )
+
+    $body = @{ name = $Name }
+    if ($ParentId) { $body['parent_id'] = $ParentId }
+    if ($PSCmdlet.ShouldProcess("Group '$Name'", 'POST /groups')) {
+        return Invoke-LevelApiRequest -Method 'POST' -Path '/groups' -Body $body
+    }
+}
+
+function Update-LevelGroup {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $false)][string]$Name,
+        [Parameter(Mandatory = $false)][string]$ParentId
+    )
+
+    $body = @{}
+    if ($PSBoundParameters.ContainsKey('Name')) { $body['name'] = $Name }
+    if ($PSBoundParameters.ContainsKey('ParentId')) { $body['parent_id'] = $ParentId }
+    if ($body.Count -eq 0) {
+        throw 'Specify at least -Name or -ParentId.'
+    }
+
+    $path = '/groups/' + [Uri]::EscapeDataString($Id)
+    if ($PSCmdlet.ShouldProcess("Group '$Id'", "PATCH $path")) {
+        return Invoke-LevelApiRequest -Method 'PATCH' -Path $path -Body $body
+    }
+}
+
+function Remove-LevelGroup {
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id
+    )
+
+    $path = '/groups/' + [Uri]::EscapeDataString($Id)
+    if ($PSCmdlet.ShouldProcess("Group '$Id'", "DELETE $path")) {
+        return Invoke-LevelApiRequest -Method 'DELETE' -Path $path
+    }
+}
+
+function Add-LevelGroupDevice {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $true)][string[]]$DeviceIds
+    )
+
+    $path = '/groups/' + [Uri]::EscapeDataString($Id) + '/devices'
+    if ($PSCmdlet.ShouldProcess("Assign $($DeviceIds.Count) device(s) to group '$Id'", "POST $path")) {
+        return Invoke-LevelApiRequest -Method 'POST' -Path $path -Body @{ device_ids = @($DeviceIds) }
+    }
+}
+
+function Remove-LevelGroupDevice {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $true)][string[]]$DeviceIds
+    )
+
+    $path = '/groups/' + [Uri]::EscapeDataString($Id) + '/devices'
+    if ($PSCmdlet.ShouldProcess("Remove $($DeviceIds.Count) device(s) from group '$Id'", "DELETE $path")) {
+        return Invoke-LevelApiRequest -Method 'DELETE' -Path $path -Body @{ device_ids = @($DeviceIds) }
+    }
+}
+
+# --- Tags ---
+function Get-LevelTag {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][string]$Id,
+        [Parameter(Mandatory = $false)][string]$DeviceId,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        return Invoke-LevelApiRequest -Method 'GET' -Path ('/tags/' + [Uri]::EscapeDataString($Id))
+    }
+
+    $q = @{}
+    if ($DeviceId) { $q['device_id'] = $DeviceId }
+    return Get-LevelPagedList -Path '/tags' -Query $q -Limit $Limit
+}
+
+function New-LevelTag {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Name
+    )
+
+    if ($PSCmdlet.ShouldProcess("Tag '$Name'", 'POST /tags')) {
+        return Invoke-LevelApiRequest -Method 'POST' -Path '/tags' -Body @{ name = $Name }
+    }
+}
+
+function Update-LevelTag {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $true)][string]$Name
+    )
+
+    $path = '/tags/' + [Uri]::EscapeDataString($Id)
+    if ($PSCmdlet.ShouldProcess("Tag '$Id'", "PATCH $path")) {
+        return Invoke-LevelApiRequest -Method 'PATCH' -Path $path -Body @{ name = $Name }
+    }
+}
+
+function Remove-LevelTag {
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id
+    )
+
+    $path = '/tags/' + [Uri]::EscapeDataString($Id)
+    if ($PSCmdlet.ShouldProcess("Tag '$Id'", "DELETE $path")) {
+        return Invoke-LevelApiRequest -Method 'DELETE' -Path $path
+    }
+}
+
+function Add-LevelTagDevice {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $true)][string[]]$DeviceIds
+    )
+
+    $path = '/tags/' + [Uri]::EscapeDataString($Id) + '/devices'
+    if ($PSCmdlet.ShouldProcess("Tag $($DeviceIds.Count) device(s) with '$Id'", "POST $path")) {
+        return Invoke-LevelApiRequest -Method 'POST' -Path $path -Body @{ device_ids = @($DeviceIds) }
+    }
+}
+
+function Remove-LevelTagDevice {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $true)][string[]]$DeviceIds
+    )
+
+    $path = '/tags/' + [Uri]::EscapeDataString($Id) + '/devices'
+    if ($PSCmdlet.ShouldProcess("Untag $($DeviceIds.Count) device(s) from '$Id'", "DELETE $path")) {
+        return Invoke-LevelApiRequest -Method 'DELETE' -Path $path -Body @{ device_ids = @($DeviceIds) }
+    }
+}
+
+# --- Updates ---
+function Get-LevelUpdate {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][string]$Id,
+        [Parameter(Mandatory = $false)][string]$DeviceId,
+        [Parameter(Mandatory = $false)][string]$Status,
+        [Parameter(Mandatory = $false)][string]$Category,
+        [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        return Invoke-LevelApiRequest -Method 'GET' -Path ('/updates/' + [Uri]::EscapeDataString($Id))
+    }
+
+    $q = @{}
+    if ($DeviceId) { $q['device_id'] = $DeviceId }
+    if ($Status) { $q['status'] = $Status }
+    if ($Category) { $q['category'] = $Category }
+    return Get-LevelPagedList -Path '/updates' -Query $q -Limit $Limit
+}
+
+# --- Webhooks ---
 function Test-LevelWebhookSignature {
     <#
     .SYNOPSIS
         Verifies a Level.io webhook X-Level-Signature header using HMAC-SHA256.
-    .DESCRIPTION
-        Computes HMAC-SHA256 over the exact raw request body bytes (UTF-8 when passed as string)
-        and compares `sha256=<lowercase hex>` using a constant-time comparison compatible with
-        Windows PowerShell 5.1 (.NET Framework) and PowerShell 7+.
     #>
     [CmdletBinding(DefaultParameterSetName = 'StringBody')]
     param(
@@ -534,12 +893,35 @@ Export-ModuleMember -Function @(
     'Disconnect-LevelApi',
     'Invoke-LevelApiRequest',
     'Get-LevelPagedList',
-    'Get-LevelDevice',
-    'Get-LevelGroup',
+    'Get-LevelActivity',
     'Get-LevelAlert',
-    'Get-LevelTag',
-    'Get-LevelCustomField',
-    'Get-LevelAutomation',
     'Resolve-LevelAlert',
+    'Get-LevelAutomation',
+    'Get-LevelAutomationRun',
+    'Get-LevelAutomationWebhook',
+    'Invoke-LevelAutomationWebhook',
+    'Get-LevelCustomField',
+    'New-LevelCustomField',
+    'Update-LevelCustomField',
+    'Remove-LevelCustomField',
+    'Get-LevelCustomFieldValue',
+    'Set-LevelCustomFieldValue',
+    'Remove-LevelCustomFieldValue',
+    'Get-LevelDevice',
+    'Update-LevelDevice',
+    'Remove-LevelDevice',
+    'Get-LevelGroup',
+    'New-LevelGroup',
+    'Update-LevelGroup',
+    'Remove-LevelGroup',
+    'Add-LevelGroupDevice',
+    'Remove-LevelGroupDevice',
+    'Get-LevelTag',
+    'New-LevelTag',
+    'Update-LevelTag',
+    'Remove-LevelTag',
+    'Add-LevelTagDevice',
+    'Remove-LevelTagDevice',
+    'Get-LevelUpdate',
     'Test-LevelWebhookSignature'
 )

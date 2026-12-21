@@ -1,0 +1,39 @@
+{
+  "id": "repair-windows-component-store",
+  "name": "Repair Windows Component Store",
+  "description": "Runs DISM CheckHealth/RestoreHealth and SFC verifyonly/scannow with extended timeout and compact JSON tail output.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "remediation",
+  "script_path": "scripts/windows/remediation/Repair-WindowsComponentStore.ps1",
+  "run_as": "system",
+  "timeout_seconds": 900,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": true,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "Mode",
+      "type": "string",
+      "required": false,
+      "default": "CheckOnly",
+      "description": "CheckOnly (CheckHealth + /verifyonly) or Repair (RestoreHealth + /scannow)."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Preview DISM/SFC arguments without executing."
+    }
+  ],
+  "exit_codes": {
+    "0": "DISM and SFC exited 0 (or dry-run succeeded)",
+    "1": "DISM or SFC reported non-zero exit code or execution error"
+  },
+  "tags": ["remediation", "dism", "sfc", "windows-repair"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

@@ -1,0 +1,53 @@
+{
+  "id": "invoke-wake-on-lan",
+  "name": "Invoke Wake-on-LAN",
+  "description": "Sends a validated 102-byte Wake-on-LAN magic packet to a subnet broadcast address. Adapted from chucklesb/level_wake-on-lan (MIT).",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "remediation",
+  "script_path": "scripts/windows/remediation/Invoke-WakeOnLan.ps1",
+  "run_as": "system",
+  "timeout_seconds": 30,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "MacAddress",
+      "type": "string",
+      "required": true,
+      "default": null,
+      "description": "Target device MAC address (hex digits with optional :, -, or . separators)."
+    },
+    {
+      "name": "TargetCidr",
+      "type": "string",
+      "required": true,
+      "default": null,
+      "description": "IPv4 CIDR block for broadcast calculation (e.g., 192.168.1.0/24)."
+    },
+    {
+      "name": "Port",
+      "type": "integer",
+      "required": false,
+      "default": 9,
+      "description": "Destination UDP port (typically 9 or 7)."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Validate MAC/CIDR and report broadcast address without transmitting."
+    }
+  ],
+  "exit_codes": {
+    "0": "Magic packet sent (or dry-run succeeded)",
+    "1": "Invalid input or UDP send failure"
+  },
+  "tags": ["remediation", "wake-on-lan", "networking", "mit"],
+  "references": ["https://github.com/chucklesb/level_wake-on-lan"],
+  "last_reviewed": "2026-12-21"
+}

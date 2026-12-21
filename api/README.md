@@ -29,4 +29,5 @@ Generated exports go to `exports/`, which is gitignored.
 - `Get-LevelPagedList` uses cursor pagination (`limit` ≤ 100, `starting_after`, `has_more`).
 - `Invoke-LevelApiRequest` retries `429` and transient `5xx` errors with exponential backoff (respecting `Retry-After`).
 - `Test-LevelWebhookSignature` verifies `X-Level-Signature` (`sha256=<lowercase hex>`) over raw bytes using constant-time comparison compatible with PowerShell 5.1 and 7+.
-- See [knowledge/api-and-webhooks.md](../knowledge/api-and-webhooks.md) for endpoint caveats and webhook docs.
+- Module `v0.2.0` covers all `21` paths (`36` operations) in the official OpenAPI v2 spec (`api/schema/level-v2-rest-api.json`). All mutating cmdlets support `-WhatIf` / `-Confirm`.
+- See [knowledge/api-and-webhooks.md](../knowledge/api-and-webhooks.md) for the full endpoint matrix and webhook docs.
