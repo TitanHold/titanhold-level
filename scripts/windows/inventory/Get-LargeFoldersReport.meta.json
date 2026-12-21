@@ -1,0 +1,46 @@
+{
+  "id": "get-large-folders-report",
+  "name": "Get Large Folders Report",
+  "description": "Reports largest top-level subdirectories under a root path with per-folder file caps to stay bounded for low-disk triage.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "inventory",
+  "script_path": "scripts/windows/inventory/Get-LargeFoldersReport.ps1",
+  "run_as": "system",
+  "timeout_seconds": 180,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "RootPath",
+      "type": "string",
+      "required": false,
+      "default": "C:\\",
+      "description": "Root directory to inspect."
+    },
+    {
+      "name": "TopCount",
+      "type": "integer",
+      "required": false,
+      "default": 10,
+      "description": "Maximum folders returned (1-30)."
+    },
+    {
+      "name": "MaxFilesPerFolder",
+      "type": "integer",
+      "required": false,
+      "default": 20000,
+      "description": "File scan cap per top-level directory."
+    }
+  ],
+  "exit_codes": {
+    "0": "Folder report generated",
+    "1": "Invalid path or unhandled error"
+  },
+  "tags": ["inventory", "disk-space", "triage", "storage"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

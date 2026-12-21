@@ -1,45 +1,74 @@
 # Level.io RMM Repository
 
-Private internal operations repository for everything **Level.io RMM**: Windows PowerShell 5.1 & 7+ endpoint scripts, REST API v2 tooling, declarative blueprints, verified knowledge notes, and Antigravity agent skills.
+Private internal operations repository for everything **Level.io RMM**: Windows PowerShell 5.1 & 7+ endpoint scripts, REST API v2 tooling, declarative blueprints, verified knowledge docs, human guides, and Antigravity agent skills.
+
+> **Git SHA-256**: This repository uses the **SHA-256** Git object format (`64`-character commit IDs; requires Git 2.30+, 2.41+ recommended).
+
+## Start Here
+
+- **Humans**: Read [docs/README.md](./docs/README.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and the auto-generated [docs/CATALOG.md](./docs/CATALOG.md).
+- **AI Agents**: Read [AGENTS.md](./AGENTS.md) and `.agents/skills/*/SKILL.md`.
+- **Knowledge Base**: Read [knowledge/README.md](./knowledge/README.md) (12 verified docs covering lifecycle, scripting, osquery, patching, API/webhooks, RBAC, troubleshooting, glossary, and gotchas).
 
 ## Structure
 
 ```text
 .
-├── AGENTS.md                        # Always-on repository rules for coding agents
+├── AGENTS.md                        # Always-on rules for coding agents
+├── CONTRIBUTING.md                  # Human-facing mirror of AGENTS.md
 ├── .agents/skills/                  # On-demand skills (script authoring, API/blueprints, knowledge)
+├── docs/                            # Human guides + auto-generated CATALOG.md
 ├── api/
-│   ├── LevelRmm/                    # PowerShell 5.1 & 7+ API v2 (35 functions) & webhook HMAC module
-│   ├── schema/                      # Pinned Level.io OpenAPI v2 JSON reference
-│   ├── mcp/                         # Evaluation & setup guide for pbozzay/level-mcp (MIT)
-│   └── examples/                    # Device export & alert report helpers (outputs to exports/)
+│   ├── LevelRmm/                    # PowerShell 5.1 & 7+ API v2 module (35 functions) & webhook HMAC
+│   ├── schema/                      # Official OpenAPI v2 JSON reference + Update-OpenApiSpec.ps1
+│   ├── mcp/                         # Evaluation & template config for pbozzay/level-mcp (MIT)
+│   └── examples/                    # 6 runnable CLI scripts (device export, alerts, stale, updates, audit, webhook)
 ├── blueprints/
-│   ├── automations/                 # Declarative automation specs
-│   ├── monitors/                    # Baseline monitor policy specs
-│   └── custom-fields/               # Organization -> Group -> Device custom field schema
-├── knowledge/                       # Verified Level.io reference docs & gotchas
+│   ├── automations/                 # Declarative automation specs (incl. onboarding, Wake-on-LAN)
+│   ├── monitors/                    # Baseline & specialized monitor policy specs
+│   └── custom-fields/               # Organization -> Group -> Device & Tag-Gate schemas
+├── knowledge/                       # Verified Level.io reference docs, runbooks, glossary & gotchas
 ├── schemas/                         # JSON Schemas for script metadata & blueprints
 ├── scripts/
 │   ├── _templates/                  # Starter .ps1 and .meta.json template
 │   └── windows/                     # diagnostics, inventory, maintenance, remediation, security, software
 ├── tools/
-│   ├── validate_repo.py             # Offline stdlib validator (BOM, LF, secrets, metadata, blueprints, skills)
-│   └── Test-Repo.ps1                # PowerShell AST parse, LevelRmm unit tests & PSScriptAnalyzer runner
-├── .github/workflows/ci.yml         # CI: Python validator, ShellCheck (when .sh exist), PS 5.1 & PS 7
+│   ├── New-LevelScript.ps1          # Human scaffolder for endpoint scripts & .meta.json
+│   ├── New-LevelBlueprint.ps1       # Human scaffolder for blueprints
+│   ├── LevelScriptHelpers.ps1       # Clean-room Tag-Gate & concurrent-run lock helpers
+│   ├── build_catalog.py             # Auto-generates docs/CATALOG.md (--check for CI)
+│   ├── validate_repo.py             # Offline validator (BOM, LF, secrets, schemas, IDs, links, skills)
+│   └── Test-Repo.ps1                # PowerShell AST parse, unit tests & PSScriptAnalyzer runner
+├── .github/workflows/ci.yml         # CI: validator, catalog check, ShellCheck, PS 5.1 & PS 7
 ├── PSScriptAnalyzerSettings.psd1    # Compatibility & security lint rules (PS 5.1 + 7.4)
 └── .env.example                     # Environment variable template (never commit .env)
 ```
 
 ## Quick Start
 
-### Run Validation Locally
+### Generate, Validate & Test Locally
 
 ```powershell
-# Python validator (stdlib only; works offline)
-python tools\validate_repo.py
+# Regenerate human-browsable catalog after adding scripts, blueprints, or API functions
+uv run --offline python tools\build_catalog.py
 
-# PowerShell AST parse, LevelRmm offline unit tests, and optional PSScriptAnalyzer
+# Validate repo hygiene, schemas, duplicate IDs, relative links, and skills
+uv run --offline python tools\validate_repo.py
+
+# AST parse, unit tests, and optional PSScriptAnalyzer
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\Test-Repo.ps1
+```
+
+### Scaffold New Content (No AI Required)
+
+```powershell
+# New endpoint script
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\New-LevelScript.ps1 `
+  -Name 'Get-ExampleCheck' -Category 'diagnostics' -Description 'Checks example endpoint state.'
+
+# New blueprint
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\New-LevelBlueprint.ps1 `
+  -Id 'example-monitor' -Kind 'monitor_policy' -Name 'Example Monitor' -Description 'Checks example endpoint health.'
 ```
 
 ### Use the REST API v2 Module
@@ -52,20 +81,7 @@ Get-LevelDevice | Select-Object -First 5
 Disconnect-LevelApi
 ```
 
-### Smoke-Test a Read-Only Endpoint Script
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows\inventory\Get-DeviceSummary.ps1
-```
-
-## Adding Content
-
-- **New endpoint script**: Copy `scripts/_templates/template.ps1` and `template.meta.json` into `scripts/windows/<category>/` and update both files (see `.agents/skills/level-script-author/SKILL.md`).
-- **Future macOS/Linux scripts**: Place under `scripts/macos/` or `scripts/linux/`; CI runs ShellCheck automatically once any `.sh` file exists.
-- **New blueprint**: Add a JSON spec under `blueprints/` matching `schemas/blueprint.schema.json`.
-- **New knowledge note**: Verify claims against https://level.io/docs or https://developers.level.io and update `knowledge/README.md`.
-
 ## Security Hygiene
 
-- Never commit `.env`, API keys, webhook secrets, live `downloads.level.io` enrollment commands, or exported device CSV/JSON files.
+- Never commit `.env`, API keys, webhook secrets, live agent `--key` values, `downloads.level.io` enrollment commands, or exported device CSV/JSON files.
 - `exports/`, `logs/`, `secrets/`, and `.env` are gitignored, and `tools/validate_repo.py` scans for common secret patterns.

@@ -1,0 +1,39 @@
+{
+  "id": "get-pending-windows-updates",
+  "name": "Get Pending Windows Updates",
+  "description": "Queries Windows Update Agent COM interface (offline by default) for missing non-hidden software updates.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "inventory",
+  "script_path": "scripts/windows/inventory/Get-PendingWindowsUpdates.ps1",
+  "run_as": "system",
+  "timeout_seconds": 120,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "Online",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Contact Microsoft Update/WSUS online instead of querying local cache only."
+    },
+    {
+      "name": "MaxItems",
+      "type": "integer",
+      "required": false,
+      "default": 20,
+      "description": "Maximum pending update entries returned (1-50)."
+    }
+  ],
+  "exit_codes": {
+    "0": "No pending software updates found",
+    "1": "One or more pending updates found or COM query failed"
+  },
+  "tags": ["inventory", "windows-update", "patching", "compliance"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}
