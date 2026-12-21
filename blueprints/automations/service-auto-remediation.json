@@ -1,0 +1,63 @@
+{
+  "id": "service-auto-remediation",
+  "kind": "automation",
+  "name": "Windows Service Auto-Remediation",
+  "description": "Triggers on a service monitor alert, runs Repair-WindowsService.ps1 as LOCAL SYSTEM, captures JSON output, and notifies on failure.",
+  "version": "1.0.0",
+  "status": "reference",
+  "platforms": ["windows"],
+  "tags": ["remediation", "windows", "services"],
+  "spec": {
+    "trigger": {
+      "type": "remediation_monitor_alert",
+      "monitor_policy_ref": "windows-baseline-health",
+      "conditions": {
+        "os": ["windows"],
+        "status": "online"
+      }
+    },
+    "variables": [
+      {
+        "name": "service_name",
+        "type": "text",
+        "example": "Spooler"
+      },
+      {
+        "name": "remediation_result",
+        "type": "text",
+        "description": "Assigned from Run Script stdout via Additional options."
+      }
+    ],
+    "actions": [
+      {
+        "order": 1,
+        "type": "run_script",
+        "script_ref": "scripts/windows/remediation/Repair-WindowsService.ps1",
+        "run_as": "system",
+        "timeout_seconds": 90,
+        "assign_output_to": "remediation_result"
+      },
+      {
+        "order": 2,
+        "type": "set_custom_field",
+        "condition": "action_1_completed",
+        "field_name": "last_remediation_note",
+        "value_template": "{{level_time}} - {{remediation_result}}"
+      },
+      {
+        "order": 3,
+        "type": "send_notification",
+        "condition": "action_1_exit_code != 0",
+        "message_template": "Service remediation failed on {{level_device_hostname}} ({{level_device_id}}): {{remediation_result}}"
+      }
+    ]
+  },
+  "ui_setup_steps": [
+    "Upload scripts/windows/remediation/Repair-WindowsService.ps1 to the Level.io Script Library with timeout set to 90 seconds and context set to Local System.",
+    "Create the custom field last_remediation_note (Text) if tracking last remediation output.",
+    "Create an Automation with the Remediation (Monitor Alert) trigger linked to your Windows service monitor policy.",
+    "Add the Run Script action, configure parameter binding, and map full stdout under Additional options to remediation_result.",
+    "Add conditional Set Custom Field and failure Notification actions; verify exact condition expression syntax in the Level.io UI."
+  ],
+  "last_reviewed": "2026-12-21"
+}

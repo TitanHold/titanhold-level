@@ -1,0 +1,75 @@
+# Scripting, Variables & Execution Context
+
+Last verified: **2026-12-21**.
+
+## Supported Languages & Context
+
+- Level.io's script library supports PowerShell, Bash, Zsh, Python, Go, Ansible, and osquery. (This repository currently targets **Windows PowerShell 5.1 & 7** first.)
+- **Execution contexts**:
+  - **Local System** (default for elevated background operations)
+  - **Current User** (interactive context for desktop/user-profile tasks)
+
+## Exit Codes (Success vs Failure)
+
+Level.io determines whether a script action succeeded or failed purely from its exit code:
+
+- `0` → **Success**
+- Any non-zero integer (e.g., `1`, `2`) → **Failed**
+
+Always emit an explicit `exit 0` or `exit 1` (or higher) in `try`/`catch` blocks. Unhandled non-terminating errors in PowerShell often leave `$LASTEXITCODE` / process exit code at `0`, causing silent false-green runs.
+
+## Variables & Inline Substitution
+
+- Level.io renders variables using double-curly-brace syntax: `{{variable_name}}`.
+- Variables can be inserted manually or via the `{x}` variable picker in the script/automation editor.
+- Substitution occurs **before** the script executes on the endpoint.
+- **Security invariant**: Treat every substituted `{{variable_name}}` value as untrusted input. If a value contains `'`, `"`, `` ` ``, `$()`, or newlines, direct interpolation into a command string can break syntax or cause command injection. Validate or allowlist inputs before using them.
+- **Script output capture**:
+  - Under a script action's **Additional options**, **Assign action output to variable** captures full `stdout` into an automation variable for downstream steps.
+  - Note on mapped/inline script variable assignment syntax: official doc snippets vary across versions — **Verify in tenant** before depending on inline assignment expressions rather than `Assign action output to variable` or JSON `stdout`.
+
+## Built-in System Variables (`level_*`)
+
+Read-only built-in variables share the `level_` prefix:
+
+| Variable | Type | Description |
+| :--- | :--- | :--- |
+| `level_time` | Date/Time | Current time (ISO 8601) |
+| `level_device_id` | Text | Internal unique device ID |
+| `level_device_hostname` | Text | Device hostname |
+| `level_device_nickname` | Text | Custom nickname assigned to device |
+| `level_device_public_ip_address` | Text | External IP address |
+| `level_device_private_ip_addresses` | Text | Comma-separated internal IP addresses |
+| `level_device_architecture` | Text | CPU architecture |
+| `level_device_cpu_cores` | Number | Number of CPU cores |
+| `level_device_memory` | Number | Total memory in raw bytes |
+| `level_device_memory_formatted` | Text | Human-readable total memory (e.g., `16 GB`) |
+| `level_device_os` | Text | Operating system name |
+| `level_device_os_version` | Text | OS version string |
+| `level_device_manufacturer` | Text | Reported hardware manufacturer |
+| `level_device_model` | Text | Reported hardware model |
+| `level_device_last_boot_at` | Date/Time | Last boot timestamp (ISO 8601) |
+| `level_device_last_seen_at` | Date/Time | Last seen timestamp (ISO 8601) |
+| `level_device_first_seen_at` | Date/Time | First seen timestamp (ISO 8601) |
+
+## Timeouts
+
+- Default script/shell action timeout: **100 seconds** (configurable via **Timeout (in seconds)** in the action configuration panel).
+- Runs exceeding the timeout are marked as failed. Keep scripts fast and bounded, or raise the timeout explicitly and record the required value in `*.meta.json`.
+
+## Windows PowerShell 5.1 vs PowerShell 7
+
+- `powershell.exe` (5.1, .NET Framework) and `pwsh.exe` (7+, .NET) are separate engines with **separate** ExecutionPolicy registry hives.
+- Under `LOCAL SYSTEM`, the `CurrentUser` scope points to the system profile (`systemprofile`), **not** an interactively logged-on administrator.
+- Prefer process-scoped bypass only when wrapping external script invocations (`-ExecutionPolicy Bypass -Scope Process -Force`).
+- Author scripts so they pass `PSScriptAnalyzer` `PSUseCompatibleSyntax` for both `5.1` and `7.4`.
+
+## Common `LOCAL SYSTEM` Traps on Windows
+
+- **WinGet**: Usually absent from `SYSTEM`'s `PATH`. Resolve `winget.exe` under `C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe\winget.exe`.
+- **`HKCU:`**: Points to `S-1-5-18`, not the signed-in user's registry hive. Load/target `Registry::HKEY_USERS\<SID>` if modifying per-user settings from `SYSTEM`.
+- **Network shares**: Computer account auth applies (`DOMAIN\COMPUTER$`), not user mapped drives (`Z:`).
+
+## Primary Sources
+
+- [Level.io Docs](https://level.io/docs)

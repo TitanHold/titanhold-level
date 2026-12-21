@@ -1,0 +1,46 @@
+{
+  "id": "invoke-temp-cleanup",
+  "name": "Invoke Temp Cleanup",
+  "description": "Safely removes aged files from Windows Temp (and optionally SoftwareDistribution\\Download), skipping locked files and reparse points.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "maintenance",
+  "script_path": "scripts/windows/maintenance/Invoke-TempCleanup.ps1",
+  "run_as": "system",
+  "timeout_seconds": 180,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "MaxAgeDays",
+      "type": "integer",
+      "required": false,
+      "default": 7,
+      "description": "Minimum file age in days before removal."
+    },
+    {
+      "name": "IncludeSoftwareDistribution",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Also clear Windows Update download cache after briefly stopping wuauserv."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Report matched files and megabytes without deleting."
+    }
+  ],
+  "exit_codes": {
+    "0": "Cleanup or dry-run completed",
+    "1": "Cleanup failed with an unhandled error"
+  },
+  "tags": ["maintenance", "disk-space", "cleanup", "remediation"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

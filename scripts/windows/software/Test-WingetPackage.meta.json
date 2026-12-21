@@ -1,0 +1,33 @@
+{
+  "id": "test-winget-package",
+  "name": "Test WinGet Package",
+  "description": "Resolves winget.exe even under LOCAL SYSTEM and verifies whether an exact WinGet package ID is installed.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "software",
+  "script_path": "scripts/windows/software/Test-WingetPackage.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "PackageId",
+      "type": "string",
+      "required": true,
+      "default": null,
+      "description": "Exact WinGet package ID (e.g., 7zip.7zip)."
+    }
+  ],
+  "exit_codes": {
+    "0": "Package is installed",
+    "1": "Package not installed or invalid PackageId",
+    "2": "winget.exe could not be located on the endpoint"
+  },
+  "tags": ["software", "winget", "inventory", "system-context"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

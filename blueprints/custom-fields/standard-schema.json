@@ -1,0 +1,64 @@
+{
+  "id": "standard-custom-fields-schema",
+  "kind": "custom_fields",
+  "name": "Standard Custom Fields Schema",
+  "description": "Baseline custom field schema leveraging Level.io's Organization -> Group -> Device cascading hierarchy.",
+  "version": "1.0.0",
+  "status": "reference",
+  "platforms": ["windows", "macos", "linux"],
+  "tags": ["custom-fields", "governance", "automation"],
+  "spec": {
+    "hierarchy": ["organization", "group", "device"],
+    "fields": [
+      {
+        "name": "managed_endpoint",
+        "type": "boolean",
+        "default_scope": "organization",
+        "admin_only": false,
+        "description": "Master opt-in flag gating automated maintenance and patching pipelines."
+      },
+      {
+        "name": "maintenance_mode",
+        "type": "boolean",
+        "default_scope": "device",
+        "admin_only": false,
+        "description": "Suppresses disruptive remediation/reboot automations during active maintenance."
+      },
+      {
+        "name": "deployment_ring",
+        "type": "text",
+        "default_scope": "group",
+        "admin_only": false,
+        "allowed_values_note": "Recommended values: canary, standard, deferred."
+      },
+      {
+        "name": "last_inventory_utc",
+        "type": "text",
+        "default_scope": "device",
+        "admin_only": false,
+        "description": "ISO 8601 UTC timestamp updated by scheduled inventory automation."
+      },
+      {
+        "name": "last_remediation_note",
+        "type": "text",
+        "default_scope": "device",
+        "admin_only": false,
+        "description": "Summary of most recent automated remediation attempt."
+      },
+      {
+        "name": "deployment_token",
+        "type": "secret",
+        "default_scope": "group",
+        "admin_only": true,
+        "description": "Example Admin-Only Secret field for scoped installer/API tokens (never echo to stdout)."
+      }
+    ]
+  },
+  "ui_setup_steps": [
+    "Navigate to Workspace -> Custom Fields in Level.io.",
+    "Create each field using the listed type (Boolean, Text, or Secret) and enable Admin Only on secret fields.",
+    "Set organization defaults first, group overrides second, and device overrides only when necessary.",
+    "Guard any automation triggered by Custom Field Changed so Set Custom Field does not cause a self-triggering loop."
+  ],
+  "last_reviewed": "2026-12-21"
+}

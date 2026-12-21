@@ -1,0 +1,32 @@
+{
+  "id": "script-template",
+  "name": "PowerShell Script Template",
+  "description": "Starter template demonstrating PowerShell 5.1/7 compatibility, explicit exit codes, and safe Level.io variable validation.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "template",
+  "script_path": "scripts/_templates/template.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "TargetValue",
+      "type": "string",
+      "required": false,
+      "default": "default-value",
+      "description": "Validated alphanumeric example parameter."
+    }
+  ],
+  "exit_codes": {
+    "0": "Success",
+    "1": "Invalid input or unhandled error"
+  },
+  "tags": ["template", "windows", "powershell"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

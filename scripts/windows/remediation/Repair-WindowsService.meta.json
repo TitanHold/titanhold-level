@@ -1,0 +1,54 @@
+{
+  "id": "repair-windows-service",
+  "name": "Repair Windows Service",
+  "description": "Validates and starts or restarts a Windows service with bounded retries, reporting JSON state and explicit exit codes.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "remediation",
+  "script_path": "scripts/windows/remediation/Repair-WindowsService.ps1",
+  "run_as": "system",
+  "timeout_seconds": 90,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "ServiceName",
+      "type": "string",
+      "required": true,
+      "default": null,
+      "description": "Internal Windows service name (e.g., Spooler)."
+    },
+    {
+      "name": "MaxAttempts",
+      "type": "integer",
+      "required": false,
+      "default": 2,
+      "description": "Maximum number of start/restart attempts (1-5)."
+    },
+    {
+      "name": "WaitSeconds",
+      "type": "integer",
+      "required": false,
+      "default": 20,
+      "description": "Seconds to wait for Running status per attempt."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Check current state without restarting or starting the service."
+    }
+  ],
+  "exit_codes": {
+    "0": "Service is running (or dry-run succeeded)",
+    "1": "Invalid input, service disabled, or failed to reach Running state",
+    "2": "Service not found on endpoint"
+  },
+  "tags": ["remediation", "services", "windows", "auto-heal"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}

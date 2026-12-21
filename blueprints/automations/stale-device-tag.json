@@ -1,0 +1,50 @@
+{
+  "id": "stale-device-tag",
+  "kind": "automation",
+  "name": "Stale Device Review Flag",
+  "description": "Scheduled workflow pattern for tracking endpoint inventory freshness and tagging devices requiring follow-up without modifying OS state.",
+  "version": "1.0.0",
+  "status": "draft",
+  "platforms": ["windows"],
+  "tags": ["maintenance", "inventory", "hygiene"],
+  "spec": {
+    "trigger": {
+      "type": "schedule",
+      "cadence": "daily",
+      "conditions": {
+        "os": ["windows"]
+      }
+    },
+    "actions": [
+      {
+        "order": 1,
+        "type": "run_script",
+        "script_ref": "scripts/windows/inventory/Get-DeviceSummary.ps1",
+        "run_as": "system",
+        "timeout_seconds": 60,
+        "assign_output_to": "device_summary_json"
+      },
+      {
+        "order": 2,
+        "type": "set_custom_field",
+        "condition": "action_1_exit_code == 0",
+        "field_name": "last_inventory_utc",
+        "value_template": "{{level_time}}"
+      },
+      {
+        "order": 3,
+        "type": "add_tag",
+        "condition": "pending_reboot_detected_in_summary",
+        "tag": "needs-reboot"
+      }
+    ],
+    "notes": "For devices that stay offline (never running scheduled scripts), query /v2/devices via api/LevelRmm and compare last_seen_at externally."
+  },
+  "ui_setup_steps": [
+    "Upload scripts/windows/inventory/Get-DeviceSummary.ps1 to the Level.io Script Library.",
+    "Ensure custom field last_inventory_utc (Text) and tag needs-reboot exist in Workspace settings.",
+    "Create a daily scheduled Automation targeting Windows endpoints and map stdout to device_summary_json.",
+    "Confirm how your tenant evaluates JSON substring or script exit code conditions before enabling tag actions."
+  ],
+  "last_reviewed": "2026-12-21"
+}

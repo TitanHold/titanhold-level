@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Repo Schema, Hygiene & ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run repository validator
+        run: python3 tools/validate_repo.py
+
+      - name: Run ShellCheck on shell scripts (if present)
+        run: |
+          mapfile -t sh_files < <(find . -name '*.sh' -not -path './.git/*')
+          if [ "${#sh_files[@]}" -eq 0 ]; then
+            echo "No .sh scripts present yet; skipping ShellCheck."
+          else
+            shellcheck "${sh_files[@]}"
+          fi
+
+  powershell-51:
+    name: Windows PowerShell 5.1 AST, Tests & PSScriptAnalyzer
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install PSScriptAnalyzer (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force
+            Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force
+          }
+
+      - name: Run Test-Repo.ps1 under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File tools\Test-Repo.ps1 -RequireAnalyzer
+
+  powershell-7:
+    name: PowerShell 7 AST, Tests & PSScriptAnalyzer
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install PSScriptAnalyzer (PowerShell 7)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force
+          }
+
+      - name: Run Test-Repo.ps1 under PowerShell 7
+        shell: pwsh
+        run: |
+          ./tools/Test-Repo.ps1 -RequireAnalyzer

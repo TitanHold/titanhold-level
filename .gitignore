@@ -1,0 +1,30 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+*.local.json
+*.local.ps1
+*.local.psd1
+secrets/
+*.key
+*.pem
+*.pfx
+
+# Generated exports & logs (may contain tenant/device data)
+exports/
+logs/
+*.log
+*.csv
+!**/examples/*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Editors & OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store

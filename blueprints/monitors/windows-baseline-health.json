@@ -1,0 +1,47 @@
+{
+  "id": "windows-baseline-health",
+  "kind": "monitor_policy",
+  "name": "Windows Baseline Health Policy",
+  "description": "Tag-targeted baseline monitor policy covering disk free space, sustained CPU/memory pressure, and critical Windows services.",
+  "version": "1.0.0",
+  "status": "reference",
+  "platforms": ["windows"],
+  "tags": ["windows-workstation", "windows-server", "monitoring"],
+  "spec": {
+    "target_tags": ["managed-windows"],
+    "checks": [
+      {
+        "metric": "disk_free_percent",
+        "warning_threshold": 15,
+        "critical_threshold": 10,
+        "auto_resolve": true,
+        "remediation_ref": "scripts/windows/maintenance/Invoke-TempCleanup.ps1"
+      },
+      {
+        "metric": "cpu_utilization_percent",
+        "threshold": 90,
+        "sustained_minutes": 15,
+        "auto_resolve": true
+      },
+      {
+        "metric": "memory_utilization_percent",
+        "threshold": 92,
+        "sustained_minutes": 15,
+        "auto_resolve": true
+      },
+      {
+        "metric": "windows_service_running",
+        "services": ["wuauserv", "EventLog"],
+        "auto_resolve": true,
+        "remediation_ref": "blueprints/automations/service-auto-remediation.json"
+      }
+    ]
+  },
+  "ui_setup_steps": [
+    "Confirm the managed-windows tag is applied only to target Windows endpoints.",
+    "Create a Monitor Policy in Level.io targeting the managed-windows tag.",
+    "Add disk, CPU, memory, and service checks using thresholds tuned to workstation vs server workloads.",
+    "Enable auto-resolve and link the disk/service checks to tested remediation automations (run Invoke-TempCleanup.ps1 with DryRun first)."
+  ],
+  "last_reviewed": "2026-12-21"
+}

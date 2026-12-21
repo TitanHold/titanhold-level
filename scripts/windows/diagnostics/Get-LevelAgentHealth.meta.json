@@ -1,0 +1,33 @@
+{
+  "id": "get-level-agent-health",
+  "name": "Get Level Agent Health",
+  "description": "Verifies Level.io agent binary presence, process/service state, and runs level.exe --check connectivity diagnostics.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "diagnostics",
+  "script_path": "scripts/windows/diagnostics/Get-LevelAgentHealth.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "SkipCliCheck",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Skip running level.exe --check when only checking local installation and service state."
+    }
+  ],
+  "exit_codes": {
+    "0": "Agent installed and healthy",
+    "1": "Agent installed but degraded or diagnostic check failed",
+    "2": "Agent executable not found at C:\\Program Files\\Level\\level.exe"
+  },
+  "tags": ["diagnostics", "level-agent", "connectivity", "health"],
+  "references": ["https://level.io/docs"],
+  "last_reviewed": "2026-12-21"
+}
