@@ -1,8 +1,8 @@
 {
   "id": "repair-windows-service",
   "name": "Repair Windows Service",
-  "description": "Validates and starts or restarts a Windows service with bounded retries, reporting JSON state and explicit exit codes.",
-  "version": "1.0.0",
+  "description": "Validates and starts or restarts a Windows service with bounded retries, reporting JSON state (including already_running when ForceRestart is false) and refusing to target the Level agent service.",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "remediation",
@@ -26,14 +26,21 @@
       "type": "integer",
       "required": false,
       "default": 2,
-      "description": "Maximum number of start/restart attempts (1-5)."
+      "description": "Maximum number of start/restart attempts (1-3)."
     },
     {
       "name": "WaitSeconds",
       "type": "integer",
       "required": false,
       "default": 20,
-      "description": "Seconds to wait for Running status per attempt."
+      "description": "Seconds to wait for Running status per attempt (5-25)."
+    },
+    {
+      "name": "ForceRestart",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Restart the service even when it is already Running."
     },
     {
       "name": "DryRun",
@@ -44,8 +51,8 @@
     }
   ],
   "exit_codes": {
-    "0": "Service is running (or dry-run succeeded)",
-    "1": "Invalid input, service disabled, or failed to reach Running state",
+    "0": "Service is running (including already_running when ForceRestart is false) or dry-run succeeded",
+    "1": "Invalid input, refused Level agent service target, service disabled, or failed to reach Running state",
     "2": "Service not found on endpoint"
   },
   "tags": ["remediation", "services", "windows", "auto-heal"],

@@ -2,7 +2,7 @@
   "id": "endpoint-standards",
   "kind": "monitor_policy",
   "name": "Windows Endpoint Standards Monitoring",
-  "description": "Monitors baseline endpoint hygiene including SMART disk health, OS activation, BSOD stability, battery wear, and pending reboots.",
+  "description": "Monitors baseline endpoint hygiene including SMART disk health, OS activation, BSOD stability, and battery wear.",
   "version": "1.0.0",
   "status": "reference",
   "platforms": ["windows"],

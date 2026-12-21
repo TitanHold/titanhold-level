@@ -1,8 +1,8 @@
 {
   "id": "disable-local-user-account",
   "name": "Disable Local User Account",
-  "description": "Safely disables a local Windows user account (protecting built-in system accounts) and optionally removes it from Administrators.",
-  "version": "1.0.0",
+  "description": "Safely disables a local Windows user account (supporting Unicode usernames and protecting built-in accounts by name and SID/RID) and optionally removes it from Administrators with ADSI fallback for orphaned SIDs.",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "security",

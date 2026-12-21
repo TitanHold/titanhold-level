@@ -1,8 +1,8 @@
 {
   "id": "set-windows-laps-config",
   "name": "Set Windows LAPS Config",
-  "description": "Audits or configures native Windows LAPS registry policies (Entra ID or AD backup) and runs Invoke-LapsPolicyProcessing when available.",
-  "version": "1.0.0",
+  "description": "Audits or configures native Windows LAPS registry policies (Entra ID or AD backup, with ADPasswordEncryptionEnabled=1 and configurable PostAuthenticationActions) and runs Invoke-LapsPolicyProcessing when available. Refuses BackupDirectory=1 on non-Entra-joined hosts unless -Force is set.",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "security",
@@ -43,6 +43,20 @@
       "description": "Optional managed local administrator account name."
     },
     {
+      "name": "PostAuthenticationActions",
+      "type": "integer",
+      "required": false,
+      "default": 1,
+      "description": "Action after auth delay (0=None, 1=Reset password, 3=Reset and logoff, 5=Reset and reboot, 11=Reset, logoff, and reboot)."
+    },
+    {
+      "name": "Force",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Allow BackupDirectory=1 even when the host is not Microsoft Entra ID joined."
+    },
+    {
       "name": "DryRun",
       "type": "boolean",
       "required": false,
@@ -52,7 +66,7 @@
   ],
   "exit_codes": {
     "0": "LAPS policy configured (or dry-run succeeded)",
-    "1": "Invalid input or policy application error"
+    "1": "Invalid input, host not Entra-joined without -Force for BackupDirectory=1, or policy application error"
   },
   "tags": ["security", "laps", "entra-id", "hardening"],
   "references": ["https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-overview"],

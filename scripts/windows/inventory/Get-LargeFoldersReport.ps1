@@ -31,6 +31,12 @@ try {
         exit 1
     }
 
+    $rootItem = Get-Item -LiteralPath $RootPath -Force -ErrorAction Stop
+    if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        Write-Error "Refusing to traverse reparse point RootPath: '$RootPath'."
+        exit 1
+    }
+
     $dirs = @(Get-ChildItem -LiteralPath $RootPath -Directory -Force -ErrorAction SilentlyContinue |
         Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 })
 
@@ -39,17 +45,53 @@ try {
         [int64]$bytes = 0
         $count = 0
         $truncated = $false
-        $files = @(Get-ChildItem -LiteralPath $d.FullName -Recurse -Force -File -ErrorAction SilentlyContinue |
-            Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 } |
-            Select-Object -First ($MaxFilesPerFolder + 1))
 
-        foreach ($f in $files) {
-            $count++
-            if ($count -gt $MaxFilesPerFolder) {
-                $truncated = $true
+        $queue = New-Object 'System.Collections.Generic.Queue[System.IO.DirectoryInfo]'
+        $queue.Enqueue([System.IO.DirectoryInfo]$d)
+
+        while ($queue.Count -gt 0 -and -not $truncated) {
+            $currentDir = $queue.Dequeue()
+            try {
+                if (($currentDir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    continue
+                }
+            }
+            catch {
+                $null = $_
+                continue
+            }
+
+            try {
+                foreach ($f in $currentDir.EnumerateFiles()) {
+                    if (($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                        continue
+                    }
+                    $count++
+                    if ($count -gt $MaxFilesPerFolder) {
+                        $truncated = $true
+                        break
+                    }
+                    $bytes += [int64]$f.Length
+                }
+            }
+            catch {
+                $null = $_
+            }
+
+            if ($truncated) {
                 break
             }
-            $bytes += [int64]$f.Length
+
+            try {
+                foreach ($child in $currentDir.EnumerateDirectories()) {
+                    if (($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
+                        $queue.Enqueue($child)
+                    }
+                }
+            }
+            catch {
+                $null = $_
+            }
         }
 
         $results.Add([ordered]@{

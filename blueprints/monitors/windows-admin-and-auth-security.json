@@ -2,7 +2,7 @@
   "id": "windows-admin-and-auth-security",
   "kind": "monitor_policy",
   "name": "Windows Admin & Auth Security Monitoring",
-  "description": "Monitors unauthorized local administrators, privileged logons (4672), failed logons (4625), and Defender/NTLMv1 posture.",
+  "description": "Monitors unauthorized local administrators, privileged logons (4672), failed logons (4625), and Microsoft Defender health.",
   "version": "1.0.0",
   "status": "reference",
   "platforms": ["windows"],
@@ -13,8 +13,10 @@
       {
         "name": "unauthorized_local_admins",
         "script_ref": "scripts/windows/security/Get-LocalAdminAudit.ps1",
+        "parameters": { "AllowedPrincipals": "Administrator" },
         "interval_minutes": 60,
-        "alert_on_exit_code_nonzero": true
+        "alert_on_exit_code_nonzero": true,
+        "notes": "Customize AllowedPrincipals for your tenant's approved admin accounts and groups (e.g., Domain Admins or break-glass accounts) before enabling alerts."
       },
       {
         "name": "failed_logons_spike",
@@ -26,22 +28,25 @@
       {
         "name": "privileged_logon_audit",
         "script_ref": "scripts/windows/security/Get-AdminLogonEvents.ps1",
-        "parameters": { "EventType": "PrivilegedLogon", "HoursBack": 24, "Threshold": 1 },
+        "parameters": { "EventType": "PrivilegedLogon", "HoursBack": 24, "Threshold": 5 },
         "interval_minutes": 1440,
-        "notes": "Tune threshold per environment to avoid alert fatigue from expected SYSTEM/admin tasks."
+        "alert_on_exit_code_nonzero": true,
+        "notes": "SYSTEM, built-in service accounts, and machine ($) accounts are filtered out on Event ID 4672. Tune Threshold per environment to avoid alert fatigue from expected interactive admin tasks."
       },
       {
         "name": "defender_health",
         "script_ref": "scripts/windows/security/Enable-MicrosoftDefender.ps1",
-        "parameters": { "DryRun": true },
-        "interval_minutes": 360
+        "parameters": { "CheckOnly": true },
+        "interval_minutes": 360,
+        "alert_on_exit_code_nonzero": true
       }
     ]
   },
   "ui_setup_steps": [
     "Upload Get-LocalAdminAudit.ps1, Get-AdminLogonEvents.ps1, and Enable-MicrosoftDefender.ps1 to the Script Library.",
+    "Set the UI timeout for Enable-MicrosoftDefender.ps1 to 180 seconds (required when signature updates run; safe headroom for health checks).",
     "Create a Monitor Policy targeting managed-windows and configure script-based checks matching the intervals above.",
-    "Provide your tenant's AllowedPrincipals list for Get-LocalAdminAudit.ps1 before enabling alerts.",
+    "Customize AllowedPrincipals for Get-LocalAdminAudit.ps1 before enabling alerts (default example contains only Administrator).",
     "Verify privileged logon baseline counts before activating 4672 alerting."
   ],
   "last_reviewed": "2026-12-21"

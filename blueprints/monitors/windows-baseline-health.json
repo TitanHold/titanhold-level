@@ -31,9 +31,10 @@
       },
       {
         "metric": "windows_service_running",
-        "services": ["wuauserv", "EventLog"],
+        "services": ["EventLog"],
         "auto_resolve": true,
-        "remediation_ref": "blueprints/automations/service-auto-remediation.json"
+        "remediation_ref": "blueprints/automations/service-auto-remediation.json",
+        "notes": "wuauserv is excluded because Windows Update runs as Manual (Trigger Start) on Windows 10/11 and Server 2019+ and stops automatically when idle, causing false alerts when monitored as always-running."
       }
     ]
   },

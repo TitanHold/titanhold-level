@@ -38,5 +38,5 @@ Survey date: **2026-12-21**. Review licenses before importing external code into
 ## License Policy for This Repo
 
 - **`MIT` / `Apache-2.0` / `CC0-1.0`**: Preferred for direct adaptation; retain copyright/license notices in headers.
-- **`GPL-3.0` / `GPL-2.0` / `AGPL-3.0`**: Acceptable only after explicit review for internal use with preserved notices; do not redistribute externally without copyleft compliance.
+- **`GPL-3.0` / `GPL-2.0` / `AGPL-3.0`**: Do **not** copy copyleft code directly into this repository — use for conceptual reference only and implement clean-room rewrites from scratch.
 - **`NONE` (all rights reserved)**: Inspiration/reference only — rewrite cleanly from scratch.

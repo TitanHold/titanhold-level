@@ -6,7 +6,8 @@ Last verified: **2026-12-21**.
 
 1. **OS Updates (Native)**: Managed through Level.io patch/update automations and queried programmatically via `GET /v2/updates` and `GET /v2/updates/{id}` (`Get-LevelUpdate` in `api/LevelRmm/`).
    - Filter params in OpenAPI v2: `device_id`, `status`, `category`.
-   - Exact enum strings for `status` and `category`: **Verify in tenant** via `Get-LevelUpdate -Limit 10`.
+   - OpenAPI v2 verified `status` enum: `["available", "installed"]`.
+   - Exact enum strings for `category`: **Verify in tenant** via `Get-LevelUpdate -Limit 10`.
 2. **Third-Party Windows Apps (WinGet)**:
    - See [Test-WingetPackage.ps1](../scripts/windows/software/Test-WingetPackage.ps1), [Install-WingetPackage.ps1](../scripts/windows/software/Install-WingetPackage.ps1), and [Invoke-WingetUpgradeAll.ps1](../scripts/windows/software/Invoke-WingetUpgradeAll.ps1).
    - All three resolve `winget.exe` dynamically under `C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe\` so they work under `LOCAL SYSTEM`.

@@ -1,8 +1,8 @@
 {
   "id": "get-powershell-logging-status",
   "name": "Get PowerShell Logging Status",
-  "description": "Checks Windows PowerShell Script Block Logging, Module Logging, and Transcription policy registry settings.",
-  "version": "1.0.0",
+  "description": "Checks Windows PowerShell 5.1 and PowerShell 7+ (PowerShellCore) Script Block Logging, Module Logging, and Transcription policy registry settings with optional CheckOnly compliance exit code.",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "security",
@@ -13,10 +13,18 @@
   "mutates_system": false,
   "requires_reboot_possible": false,
   "output_format": "json",
-  "variables": [],
+  "variables": [
+    {
+      "name": "CheckOnly",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Exit 1 when Script Block Logging or Module Logging is not compliant (including PowerShell 7+ when pwsh.exe is installed)."
+    }
+  ],
   "exit_codes": {
-    "0": "Audit completed successfully",
-    "1": "Unhandled error"
+    "0": "Audit completed successfully (and policies compliant when CheckOnly is set)",
+    "1": "Non-compliant logging policy when CheckOnly is set, or unhandled error"
   },
   "tags": ["security", "powershell", "logging", "audit"],
   "references": ["https://github.com/evily2k/DattoRMM-Scripts"],

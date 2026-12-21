@@ -3,7 +3,7 @@
     Audits or removes stale Windows user profiles natively via Win32_UserProfile (no external tools).
 .DESCRIPTION
     Always skips Special, Loaded, Administrator, and explicitly excluded profile names.
-    Defaults to safe preview (-DryRun recommended first).
+    Pass -DryRun first to preview eligible profiles without deleting them (live deletion runs when -DryRun is omitted).
 .PARAMETER MinAgeDays
     Only target profiles whose LastUseTime is older than this many days (default: 90, min: 7).
 .PARAMETER ExcludeName
@@ -49,6 +49,12 @@ try {
         if ($prof.Special -or $prof.Loaded -or [string]::IsNullOrWhiteSpace($prof.LocalPath)) {
             continue
         }
+        $sid = [string]$prof.SID
+        if ([string]::IsNullOrWhiteSpace($sid) -or
+            $sid -match '^S-1-5-(18|19|20|80-|82-|83-|90-|96-)' -or
+            $sid -match '-(500|501|503|504)$') {
+            continue
+        }
         $leaf = Split-Path -Path $prof.LocalPath -Leaf
         if ($excludes.Contains($leaf)) {
             continue
@@ -57,6 +63,9 @@ try {
             continue
         }
         $lastUseUtc = $prof.LastUseTime.ToUniversalTime()
+        if ($lastUseUtc.Year -le 1601) {
+            continue
+        }
         if ($lastUseUtc -ge $cutoff) {
             continue
         }

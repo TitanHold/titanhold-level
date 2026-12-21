@@ -2,7 +2,7 @@
   "id": "enable-microsoft-defender",
   "name": "Enable Microsoft Defender",
   "description": "Checks and enables Microsoft Defender real-time protection and optionally updates antivirus signatures.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "platform": "windows",
   "language": "powershell",
   "category": "security",
@@ -22,6 +22,13 @@
       "description": "Run Update-MpSignature after ensuring real-time protection is enabled."
     },
     {
+      "name": "CheckOnly",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Read-only health check: exit 0 when healthy, exit 1 when AM service, antivirus, or real-time protection is disabled."
+    },
+    {
       "name": "DryRun",
       "type": "boolean",
       "required": false,
@@ -30,8 +37,8 @@
     }
   ],
   "exit_codes": {
-    "0": "Defender active and real-time protection enabled (or dry-run succeeded)",
-    "1": "Defender still disabled or error occurred",
+    "0": "Defender active and healthy (or dry-run succeeded)",
+    "1": "Defender unhealthy (including under CheckOnly), still disabled, or error occurred",
     "2": "Defender PowerShell module unavailable"
   },
   "tags": ["security", "defender", "antivirus", "remediation"],

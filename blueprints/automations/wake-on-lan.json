@@ -34,7 +34,8 @@
         "action": "osquery",
         "query": "SELECT id.mac FROM interface_addresses AS ia JOIN interface_details AS id ON ia.interface = id.interface WHERE ia.address LIKE '%.%.%.%' AND ia.address NOT LIKE '%:%' AND in_cidr_block('{{cf_wake_on_lan_subnet}}', ia.address) ORDER BY id.metric ASC LIMIT 1;",
         "assign_output_to": "mac_address",
-        "followup_action": "set_custom_field cf_mac_address = {{mac_address}}"
+        "followup_action": "set_custom_field cf_mac_address = {{mac_address}}",
+        "notes": "Do not allow single quotes in cf_wake_on_lan_subnet (strict CIDR format only) to prevent SQL quote injection during pre-execution substitution. Verify in tenant whether osquery stdout returns raw MAC text or formatted/JSON/header output before assigning directly to cf_mac_address."
       },
       {
         "name": "Wake Offline Device",
@@ -53,15 +54,19 @@
         "trigger": "webhook",
         "script_ref": "scripts/windows/remediation/Invoke-WakeOnLan.ps1",
         "run_as": "system",
-        "timeout_seconds": 30
+        "timeout_seconds": 30,
+        "parameters": {
+          "MacAddress": "{{MacAddress}}",
+          "TargetCidr": "{{TargetCidr}}"
+        }
       }
     ]
   },
   "ui_setup_steps": [
-    "Create custom fields cf_mac_address (Device), cf_wake_on_lan_subnet (Group), and cf_wake_on_lan_relay_device_id (Group).",
-    "Upload scripts/windows/remediation/Invoke-WakeOnLan.ps1 to the Level.io Script Library.",
-    "Create the Capture MAC Address automation using the osquery snippet and save output to cf_mac_address.",
-    "Create the Relay Send Magic Packet automation with a Webhook trigger requiring an Authorization header and running Invoke-WakeOnLan.ps1.",
+    "Create custom fields cf_mac_address (Device), cf_wake_on_lan_subnet (Group), and cf_wake_on_lan_relay_device_id (Group). Restrict cf_wake_on_lan_subnet strictly to valid CIDR notation (no single quotes).",
+    "Upload scripts/windows/remediation/Invoke-WakeOnLan.ps1 to the Level.io Script Library (see THIRD_PARTY_NOTICES.md for MIT attribution details).",
+    "Create the Capture MAC Address automation using the osquery snippet and save output to cf_mac_address (Verify in tenant whether stdout includes headers/JSON vs raw MAC text).",
+    "Create the Relay Send Magic Packet automation with a Webhook trigger requiring an Authorization header, binding MacAddress and TargetCidr via single-quoted here-string (@' ... '@) if wrapping Invoke-WakeOnLan.ps1.",
     "Create the on-demand Wake Offline Device automation calling the webhook URL with the relay device ID, MAC, and subnet CIDR (test with -DryRun first)."
   ],
   "last_reviewed": "2026-12-21"

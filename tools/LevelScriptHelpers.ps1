@@ -129,81 +129,54 @@ function Invoke-WithLevelScriptLock {
         [scriptblock]$ScriptBlock,
 
         [Parameter(Mandatory = $false)]
-        [string]$LockDirectory = (Join-Path -Path $env:ProgramData -ChildPath 'LevelRmm\locks'),
+        [string]$LockDirectory = (Join-Path -Path $env:WINDIR -ChildPath 'System32\config\systemprofile\AppData\Local\LevelRmm\locks'),
 
         [Parameter(Mandatory = $false)]
         [ValidateRange(1, 1440)]
         [int]$StaleAfterMinute = 30
     )
 
-    if (-not (Test-Path -LiteralPath $LockDirectory -PathType Container)) {
+    if (Test-Path -LiteralPath $LockDirectory) {
+        $dirItem = Get-Item -LiteralPath $LockDirectory -Force -ErrorAction Stop
+        if (($dirItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Lock directory '$LockDirectory' must not be a reparse point."
+        }
+        if (-not $dirItem.PSIsContainer) {
+            throw "Lock path '$LockDirectory' exists and is not a directory."
+        }
+    }
+    else {
         $null = New-Item -ItemType Directory -Path $LockDirectory -Force
     }
 
     $lockPath = Join-Path -Path $LockDirectory -ChildPath "$LockName.lock"
     $utf8NoBom = New-Object System.Text.UTF8Encoding ($false)
-    $acquired = $false
     $stream = $null
 
-    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+    try {
         try {
-            $stream = [IO.File]::Open($lockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-            $payload = ([ordered]@{
-                    pid       = $PID
-                    lock_name = $LockName
-                    started   = (Get-Date).ToUniversalTime().ToString('o')
-                } | ConvertTo-Json -Compress)
-            $bytes = $utf8NoBom.GetBytes($payload)
-            $stream.Write($bytes, 0, $bytes.Length)
-            $stream.Dispose()
-            $stream = $null
-            $acquired = $true
-            break
+            $stream = [IO.File]::Open($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
         }
         catch [IO.IOException] {
-            if ($attempt -eq 1) {
-                break
-            }
-            $isStale = $false
-            try {
-                $item = Get-Item -LiteralPath $lockPath -ErrorAction Stop
-                $ageMinutes = ((Get-Date).ToUniversalTime() - $item.LastWriteTimeUtc).TotalMinutes
-                if ($ageMinutes -ge $StaleAfterMinute) {
-                    $isStale = $true
-                }
-                else {
-                    $raw = [IO.File]::ReadAllText($lockPath, $utf8NoBom)
-                    $meta = $raw | ConvertFrom-Json
-                    if ($null -ne $meta -and $null -ne $meta.PSObject.Properties['pid']) {
-                        $holder = Get-Process -Id ([int]$meta.pid) -ErrorAction SilentlyContinue
-                        if ($null -eq $holder) {
-                            $isStale = $true
-                        }
-                    }
-                }
-            }
-            catch {
-                $isStale = $false
-            }
-
-            if ($isStale) {
-                Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
-            }
-            else {
-                break
+            return [pscustomobject]@{
+                Acquired = $false
+                Result   = $null
+                LockPath = $lockPath
             }
         }
-    }
 
-    if (-not $acquired) {
-        return [pscustomobject]@{
-            Acquired = $false
-            Result   = $null
-            LockPath = $lockPath
-        }
-    }
+        $payload = ([ordered]@{
+                pid                = $PID
+                process_start      = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
+                lock_name          = $LockName
+                stale_after_minute = $StaleAfterMinute
+                started            = (Get-Date).ToUniversalTime().ToString('o')
+            } | ConvertTo-Json -Compress)
+        $bytes = $utf8NoBom.GetBytes($payload)
+        $stream.SetLength(0)
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush()
 
-    try {
         $output = & $ScriptBlock
         return [pscustomobject]@{
             Acquired = $true
@@ -212,6 +185,9 @@ function Invoke-WithLevelScriptLock {
         }
     }
     finally {
-        Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
+        if ($null -ne $stream) {
+            $stream.Dispose()
+            Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
+        }
     }
 }

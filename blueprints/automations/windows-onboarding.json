@@ -74,6 +74,8 @@
   },
   "ui_setup_steps": [
     "Upload the referenced inventory, restore point, SMART, Win11 readiness, and security posture scripts.",
+    "Set the UI timeout for New-SystemRestorePoint.ps1 to 120 seconds (exceeds the 100-second default script timeout).",
+    "Note that New-SystemRestorePoint.ps1 returns unsupported_on_server and exits 0 on Windows Server SKUs; consider enabling continue-on-error for diagnostic checks such as Test-Win11Readiness.ps1 so non-critical findings do not halt onboarding.",
     "Ensure tags setup-new-device and managed-windows exist, plus custom field last_inventory_utc.",
     "Create the onboarding Automation triggered when setup-new-device is applied (or on New Device Detected filtered to Windows).",
     "Test on a single lab VM before attaching to client onboarding groups."

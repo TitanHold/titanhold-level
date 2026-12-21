@@ -28,6 +28,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Clear-TargetDirectory {
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path,
@@ -40,11 +41,11 @@ function Clear-TargetDirectory {
     )
 
     $stats = [ordered]@{
-        path           = $Path
-        files_matched  = 0
-        files_deleted  = 0
-        files_skipped  = 0
-        bytes_matched  = [int64]0
+        path            = $Path
+        files_matched   = 0
+        files_deleted   = 0
+        files_skipped   = 0
+        bytes_matched   = [int64]0
         bytes_reclaimed = [int64]0
     }
 
@@ -52,25 +53,69 @@ function Clear-TargetDirectory {
         return $stats
     }
 
-    $items = @(Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue |
-        Where-Object {
-            (($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) -and
-            ($_.LastWriteTimeUtc -lt $CutoffUtc)
-        })
+    $rootItem = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Refusing to clean reparse-point target root: '$Path'."
+    }
 
-    foreach ($item in $items) {
-        $stats.files_matched++
-        $size = [int64]$item.Length
-        $stats.bytes_matched += $size
+    $queue = New-Object 'System.Collections.Generic.Queue[System.IO.DirectoryInfo]'
+    $queue.Enqueue([System.IO.DirectoryInfo]$rootItem)
 
-        if ($PreviewOnly) {
+    while ($queue.Count -gt 0) {
+        $dir = $queue.Dequeue()
+        try {
+            $dir.Refresh()
+            if (($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                continue
+            }
+        }
+        catch {
+            $stats.files_skipped++
             continue
         }
 
         try {
-            Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop
-            $stats.files_deleted++
-            $stats.bytes_reclaimed += $size
+            foreach ($file in $dir.EnumerateFiles()) {
+                if ((($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or
+                    ($file.LastWriteTimeUtc -ge $CutoffUtc)) {
+                    continue
+                }
+
+                $stats.files_matched++
+                $size = [int64]$file.Length
+                $stats.bytes_matched += $size
+
+                if ($PreviewOnly) {
+                    continue
+                }
+
+                try {
+                    $file.Refresh()
+                    if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                        $stats.files_skipped++
+                        continue
+                    }
+                    if ($PSCmdlet.ShouldProcess($file.FullName, 'Remove aged temp file')) {
+                        Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+                        $stats.files_deleted++
+                        $stats.bytes_reclaimed += $size
+                    }
+                }
+                catch {
+                    $stats.files_skipped++
+                }
+            }
+        }
+        catch {
+            $stats.files_skipped++
+        }
+
+        try {
+            foreach ($child in $dir.EnumerateDirectories()) {
+                if (($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
+                    $queue.Enqueue($child)
+                }
+            }
         }
         catch {
             $stats.files_skipped++
@@ -87,23 +132,25 @@ try {
 
     $wuaStopped = $false
     $sdDownload = Join-Path -Path $env:WINDIR -ChildPath 'SoftwareDistribution\Download'
-    if ($IncludeSoftwareDistribution -and (Test-Path -LiteralPath $sdDownload -PathType Container)) {
-        $targets.Add($sdDownload)
-        if (-not $DryRun) {
-            $wua = Get-Service -Name 'wuauserv' -ErrorAction SilentlyContinue
-            if ($null -ne $wua -and $wua.Status -eq 'Running') {
-                Stop-Service -Name 'wuauserv' -Force -ErrorAction Stop
-                $wuaStopped = $true
-            }
-        }
-    }
-
     $results = New-Object System.Collections.Generic.List[object]
     $totalReclaimed = [int64]0
     $totalMatched = [int64]0
     try {
+        if ($IncludeSoftwareDistribution -and (Test-Path -LiteralPath $sdDownload -PathType Container)) {
+            $targets.Add($sdDownload)
+            if (-not $DryRun) {
+                $wua = Get-Service -Name 'wuauserv' -ErrorAction SilentlyContinue
+                if ($null -ne $wua -and $wua.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Running) {
+                    Stop-Service -Name 'wuauserv' -Force -ErrorAction Stop
+                    $wuaStopped = $true
+                    $wua.Refresh()
+                    $wua.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, (New-TimeSpan -Seconds 30))
+                }
+            }
+        }
+
         foreach ($dir in $targets) {
-            $entry = Clear-TargetDirectory -Path $dir -CutoffUtc $cutoffUtc -PreviewOnly ([bool]$DryRun)
+            $entry = Clear-TargetDirectory -Path $dir -CutoffUtc $cutoffUtc -PreviewOnly ([bool]$DryRun) -WhatIf:$false -Confirm:$false
             $results.Add($entry)
             $totalReclaimed += [int64]$entry.bytes_reclaimed
             $totalMatched += [int64]$entry.bytes_matched
