@@ -101,12 +101,17 @@ function Get-PowerSettingIndex {
 }
 
 function Set-PowerSettingIndex {
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory = $true)][string]$SubgroupGuid,
         [Parameter(Mandatory = $true)][string]$SettingGuid,
         [Parameter(Mandatory = $true)][int]$Value,
         [Parameter(Mandatory = $true)][bool]$SetDc
     )
+
+    if (-not $PSCmdlet.ShouldProcess("$SubgroupGuid/$SettingGuid", "Set powercfg index to $Value")) {
+        return $false
+    }
 
     $prevEap = $ErrorActionPreference
     try {
