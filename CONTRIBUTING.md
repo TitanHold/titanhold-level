@@ -20,7 +20,9 @@ Human-facing counterpart to [AGENTS.md](./AGENTS.md). All contributors — human
 ```powershell
 uv run --offline python tools\build_catalog.py
 uv run --offline python tools\validate_repo.py
+uv run --offline python tools\mock_level_api.py --self-test
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\Test-Repo.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\Test-LevelApiOffline.ps1
 ```
 
 If `python` is installed directly on your `PATH`, you may substitute `python` for `uv run --offline python`.

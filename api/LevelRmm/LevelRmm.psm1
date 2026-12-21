@@ -120,10 +120,34 @@ function Get-RetryAfterSecond {
     return $defaultSeconds
 }
 
+function Test-AllowedApiBaseUrl {
+    param(
+        [Parameter(Mandatory = $true)][string]$Url,
+        [Parameter(Mandatory = $false)][bool]$AllowInsecureLoopback = $false
+    )
+
+    $uri = $null
+    if (-not [Uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$uri)) {
+        return $false
+    }
+    if ($uri.Scheme -eq 'https') {
+        return $true
+    }
+    $loopbackEnabled = $AllowInsecureLoopback -or ($env:LEVEL_API_ALLOW_INSECURE_LOOPBACK -eq '1')
+    if ($uri.Scheme -eq 'http' -and $loopbackEnabled -and $uri.IsLoopback -and $uri.Host -in @('127.0.0.1', 'localhost', '::1', '[::1]')) {
+        return $true
+    }
+    return $false
+}
+
 function Connect-LevelApi {
     <#
     .SYNOPSIS
         Configures the module session for Level.io Public REST API v2.
+    .DESCRIPTION
+        Requires HTTPS by default. Plain HTTP is accepted only for explicit loopback
+        testing (127.0.0.1, localhost, or ::1) when -AllowInsecureLoopback is passed
+        or $env:LEVEL_API_ALLOW_INSECURE_LOOPBACK is set to '1'.
     #>
     [CmdletBinding()]
     param(
@@ -131,7 +155,10 @@ function Connect-LevelApi {
         [System.Security.SecureString]$ApiKey,
 
         [Parameter(Mandatory = $false)]
-        [string]$BaseUrl
+        [string]$BaseUrl,
+
+        [Parameter(Mandatory = $false)]
+        [switch]$AllowInsecureLoopback
     )
 
     if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
@@ -144,9 +171,8 @@ function Connect-LevelApi {
     }
 
     $normalizedUrl = $BaseUrl.Trim().TrimEnd('/')
-    $uri = $null
-    if (-not [Uri]::TryCreate($normalizedUrl, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'https') {
-        throw "Invalid BaseUrl '$BaseUrl'. Level.io API base URL must be a valid https:// URL."
+    if (-not (Test-AllowedApiBaseUrl -Url $normalizedUrl -AllowInsecureLoopback ([bool]$AllowInsecureLoopback))) {
+        throw "Invalid BaseUrl '$BaseUrl'. Level.io API base URL must be a valid https:// URL (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
     }
 
     $resolvedKey = $ApiKey
@@ -222,7 +248,10 @@ function Invoke-LevelApiRequest {
         [switch]$Unauthenticated,
 
         [Parameter(Mandatory = $false)]
-        [string]$BaseUrl
+        [string]$BaseUrl,
+
+        [Parameter(Mandatory = $false)]
+        [switch]$AllowInsecureLoopback
     )
 
     if ([string]::IsNullOrWhiteSpace($Path) -or $Path -match '(^|[\\/])\.\.([\\/]|$)' -or $Path.Contains('\') -or $Path.Contains('?') -or $Path.Contains('#')) {
@@ -243,9 +272,8 @@ function Invoke-LevelApiRequest {
             'https://api.level.io/v2'
         }
         $normalizedUrl = $candidateUrl.Trim().TrimEnd('/')
-        $parsedBaseUri = $null
-        if (-not [Uri]::TryCreate($normalizedUrl, [UriKind]::Absolute, [ref]$parsedBaseUri) -or $parsedBaseUri.Scheme -ne 'https') {
-            throw "Invalid BaseUrl '$candidateUrl'. Level.io API base URL must be a valid https:// URL."
+        if (-not (Test-AllowedApiBaseUrl -Url $normalizedUrl -AllowInsecureLoopback ([bool]$AllowInsecureLoopback))) {
+            throw "Invalid BaseUrl '$candidateUrl'. Level.io API base URL must be a valid https:// URL (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
         }
         if ($PSVersionTable.PSEdition -eq 'Desktop') {
             [System.Net.ServicePointManager]::SecurityProtocol =
@@ -561,7 +589,8 @@ function Invoke-LevelAutomationWebhook {
         [Parameter(Mandatory = $false)][AllowEmptyCollection()][string[]]$DeviceIds,
         [Parameter(Mandatory = $false)][hashtable]$Parameters,
         [Parameter(Mandatory = $false)][switch]$Unauthenticated,
-        [Parameter(Mandatory = $false)][string]$BaseUrl
+        [Parameter(Mandatory = $false)][string]$BaseUrl,
+        [Parameter(Mandatory = $false)][switch]$AllowInsecureLoopback
     )
 
     $hasDeviceIds = ($null -ne $DeviceIds -and $DeviceIds.Count -gt 0)
@@ -597,6 +626,9 @@ function Invoke-LevelAutomationWebhook {
             if (-not [string]::IsNullOrWhiteSpace($BaseUrl)) {
                 $reqParams['BaseUrl'] = $BaseUrl
             }
+        }
+        if ($AllowInsecureLoopback) {
+            $reqParams['AllowInsecureLoopback'] = $true
         }
         return Invoke-LevelApiRequest @reqParams
     }

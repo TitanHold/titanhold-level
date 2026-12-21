@@ -61,3 +61,32 @@ Then fill in `spec` and `ui_setup_steps`, regenerate `docs/CATALOG.md`, and run 
 uv run --offline python tools\build_catalog.py
 uv run --offline python tools\validate_repo.py
 ```
+
+## 5. Offline Testing with the Mock API v2 Server
+
+No live `LEVEL_API_KEY` is required to test `LevelRmm`, `api/examples/*.ps1`, pagination, `429`/`5xx` `Retry-After` backoff, `DELETE` JSON-body framing, or webhook HMAC verification:
+
+```powershell
+# Automated E2E loopback test suite (PS 5.1 & 7+ compatible)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\Test-LevelApiOffline.ps1
+
+# Standalone Python stdlib mock server self-test
+uv run --offline python tools\mock_level_api.py --self-test
+
+# Interactive mock server on http://127.0.0.1:8787/v2
+uv run --offline python tools\mock_level_api.py --port 8787
+```
+
+In a second shell pointing at the interactive server:
+
+```powershell
+$env:LEVEL_API_BASE_URL = 'http://127.0.0.1:8787/v2'
+$env:LEVEL_API_KEY = 'your_mock_rw_key'
+$env:LEVEL_API_ALLOW_INSECURE_LOOPBACK = '1'
+Import-Module .\api\LevelRmm\LevelRmm.psd1 -Force
+Connect-LevelApi -AllowInsecureLoopback
+Get-LevelDevice
+Disconnect-LevelApi
+```
+
+Plain HTTP is strictly limited to loopback hosts (`127.0.0.1`, `localhost`, `::1`) with explicit opt-in (`-AllowInsecureLoopback` or `LEVEL_API_ALLOW_INSECURE_LOOPBACK=1`). Pass `--ro-blocks-recovery-keys` to simulate a tenant where read-only API keys cannot retrieve `include_recovery_keys=true`.

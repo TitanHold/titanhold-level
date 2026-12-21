@@ -44,5 +44,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\api\schema\Update-Open
 - `Get-LevelPagedList` uses cursor pagination (`limit` ≤ 100, `starting_after`, `has_more`).
 - `Invoke-LevelApiRequest` retries `429` and transient `5xx` errors with exponential backoff (respecting `Retry-After`).
 - `Test-LevelWebhookSignature` verifies `X-Level-Signature` (`sha256=<lowercase hex>`) over raw bytes using constant-time comparison compatible with PowerShell 5.1 and 7+.
-- Module `v0.2.0` covers all `21` paths (`36` operations) in the official OpenAPI v2 spec (`api/schema/level-v2-rest-api.json`). All mutating cmdlets support `-WhatIf` / `-Confirm`.
+- Module `v0.3.1` covers all `21` paths (`36` operations) in the official OpenAPI v2 spec (`api/schema/level-v2-rest-api.json`). All mutating cmdlets support `-WhatIf` / `-Confirm`.
 - See [knowledge/api-and-webhooks.md](../knowledge/api-and-webhooks.md) for the full endpoint matrix and webhook docs.
+
+## Offline Testing (Dummy Loopback API v2 Server)
+
+Test `LevelRmm` and all `api/examples/*.ps1` scripts completely offline without a live tenant or API key:
+
+```powershell
+# Run the full automated loopback integration test suite (starts/stops mock server automatically)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Test-LevelApiOffline.ps1
+
+# Or run the mock server interactively for manual testing
+uv run --offline python .\tools\mock_level_api.py --port 8787
+```
+
+Plain HTTP is accepted **only** for loopback hosts (`127.0.0.1`, `localhost`, `::1`) when `-AllowInsecureLoopback` is passed to `Connect-LevelApi` / `Invoke-LevelAutomationWebhook` or `$env:LEVEL_API_ALLOW_INSECURE_LOOPBACK = '1'` is set. Non-loopback `http://` URLs are always rejected.

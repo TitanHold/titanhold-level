@@ -1,6 +1,6 @@
 @{
     RootModule        = 'LevelRmm.psm1'
-    ModuleVersion     = '0.3.0'
+    ModuleVersion     = '0.3.1'
     GUID              = '9f4d8e21-3c6b-4a1e-8d5c-2b7a0e4f6c11'
     Author            = 'Internal Operations'
     Description       = 'PowerShell 5.1 and 7+ helper module covering Level.io Public REST API v2 (21 paths / 36 operations) and webhook HMAC verification.'

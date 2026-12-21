@@ -38,7 +38,9 @@ Private internal operations repository for everything **Level.io RMM**: Windows 
 │   ├── New-LevelBlueprint.ps1       # Human scaffolder for blueprints
 │   ├── LevelScriptHelpers.ps1       # Clean-room Tag-Gate & concurrent-run lock helpers
 │   ├── build_catalog.py             # Auto-generates docs/CATALOG.md (--check for CI)
+│   ├── mock_level_api.py            # Offline loopback mock Level.io REST API v2 server
 │   ├── validate_repo.py             # Offline validator (BOM, LF, secrets, schemas, IDs, links, skills)
+│   ├── Test-LevelApiOffline.ps1     # Loopback E2E integration tests against mock_level_api.py
 │   └── Test-Repo.ps1                # PowerShell AST parse, unit tests & PSScriptAnalyzer runner
 ├── .github/workflows/ci.yml         # CI: validator, catalog check, ShellCheck, PS 5.1 & PS 7
 ├── PSScriptAnalyzerSettings.psd1    # Compatibility & security lint rules (PS 5.1 + 7.4)

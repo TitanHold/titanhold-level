@@ -32,6 +32,9 @@ jobs:
       - name: Verify generated catalog is up to date
         run: python3 tools/build_catalog.py --check
 
+      - name: Run mock Level.io API v2 self-test
+        run: python3 tools/mock_level_api.py --self-test
+
       - name: Run ShellCheck on shell scripts (if present)
         run: |
           mapfile -t sh_files < <(find . -name '*.sh' -not -path './.git/*')
@@ -58,10 +61,20 @@ jobs:
             Install-Module -Name PSScriptAnalyzer -RequiredVersion '1.25.0' -Scope CurrentUser -Force
           }
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
       - name: Run Test-Repo.ps1 under Windows PowerShell 5.1
         shell: powershell
         run: |
           & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File tools\Test-Repo.ps1 -RequireAnalyzer
+
+      - name: Run offline mock API v2 E2E tests (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File tools\Test-LevelApiOffline.ps1
 
   powershell-7:
     name: PowerShell 7 AST, Tests & PSScriptAnalyzer
@@ -79,7 +92,17 @@ jobs:
             Install-Module -Name PSScriptAnalyzer -RequiredVersion '1.25.0' -Scope CurrentUser -Force
           }
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
       - name: Run Test-Repo.ps1 under PowerShell 7
         shell: pwsh
         run: |
           ./tools/Test-Repo.ps1 -RequireAnalyzer
+
+      - name: Run offline mock API v2 E2E tests (PowerShell 7)
+        shell: pwsh
+        run: |
+          ./tools/Test-LevelApiOffline.ps1

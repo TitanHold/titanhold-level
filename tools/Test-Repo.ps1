@@ -112,6 +112,28 @@ if (-not $httpRejected) {
     $failures.Add('Connect-LevelApi did not reject insecure http:// BaseUrl.')
 }
 
+$loopbackNoOptInRejected = $false
+try {
+    Connect-LevelApi -ApiKey (ConvertTo-TestSecureString -Value 'dummy-key-value') -BaseUrl 'http://127.0.0.1:8787/v2'
+}
+catch {
+    $loopbackNoOptInRejected = $true
+}
+if (-not $loopbackNoOptInRejected) {
+    $failures.Add('Connect-LevelApi allowed http://127.0.0.1 without -AllowInsecureLoopback opt-in.')
+}
+
+$remoteHttpOptInRejected = $false
+try {
+    Connect-LevelApi -ApiKey (ConvertTo-TestSecureString -Value 'dummy-key-value') -BaseUrl 'http://api.level.io/v2' -AllowInsecureLoopback
+}
+catch {
+    $remoteHttpOptInRejected = $true
+}
+if (-not $remoteHttpOptInRejected) {
+    $failures.Add('Connect-LevelApi allowed non-loopback http://api.level.io/v2 even with -AllowInsecureLoopback.')
+}
+
 Connect-LevelApi -ApiKey (ConvertTo-TestSecureString -Value 'dummy-key-value') -BaseUrl 'https://api.level.io/v2/'
 $exported = @(Get-Command -Module 'LevelRmm' -CommandType Function)
 if ($exported.Count -ne 35) {
