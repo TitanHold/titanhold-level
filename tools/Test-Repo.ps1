@@ -133,7 +133,7 @@ else {
 
 if ($failures.Count -gt 0) {
     foreach ($msg in $failures) {
-        Write-Error $msg
+        [Console]::Error.WriteLine("ERROR: $msg")
     }
     exit 1
 }

@@ -29,7 +29,7 @@ function ConvertTo-LowerHex {
     return (($Bytes | ForEach-Object { $_.ToString('x2') }) -join '')
 }
 
-function Test-ConstantTimeEquals {
+function Test-ConstantTimeEquality {
     param(
         [Parameter(Mandatory = $true)]
         [byte[]]$Left,
@@ -72,7 +72,7 @@ function Get-HttpStatusCode {
     return [int]$statusProp.Value
 }
 
-function Get-RetryAfterSeconds {
+function Get-RetryAfterSecond {
     param($ErrorRecord)
 
     $defaultSeconds = $null
@@ -267,7 +267,7 @@ function Invoke-LevelApiRequest {
                     throw "Level API $Method $relativePath failed ($safeStatus): $($_.Exception.Message)"
                 }
 
-                $retryAfter = Get-RetryAfterSeconds -ErrorRecord $_
+                $retryAfter = Get-RetryAfterSecond -ErrorRecord $_
                 $delaySeconds = if ($null -ne $retryAfter) {
                     [math]::Min([math]::Max($retryAfter, 1), 60)
                 }
@@ -878,7 +878,7 @@ function Test-LevelWebhookSignature {
 
         $expectedBytes = $utf8NoBom.GetBytes($expected)
         $actualBytes = $utf8NoBom.GetBytes($SignatureHeader.Trim())
-        return Test-ConstantTimeEquals -Left $actualBytes -Right $expectedBytes
+        return Test-ConstantTimeEquality -Left $actualBytes -Right $expectedBytes
     }
     finally {
         $plainSecret = $null
