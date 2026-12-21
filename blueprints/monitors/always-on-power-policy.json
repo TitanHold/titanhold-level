@@ -1,0 +1,38 @@
+{
+  "id": "always-on-power-policy",
+  "kind": "monitor_policy",
+  "name": "Always-On Power Policy Drift Monitor",
+  "description": "Detects sleep/hibernate/unattended-sleep/USB/disk/NIC power-policy drift on always-on endpoints and links auto-remediation.",
+  "version": "1.0.0",
+  "status": "reference",
+  "platforms": ["windows"],
+  "tags": ["always-on", "power", "kiosk", "server", "monitoring"],
+  "spec": {
+    "target_tags": ["always-on"],
+    "checks": [
+      {
+        "name": "always_on_power_drift",
+        "script_ref": "scripts/windows/maintenance/Set-AlwaysOnPowerPolicy.ps1",
+        "parameters": {
+          "CheckOnly": true,
+          "DisableHibernate": true,
+          "DisableLidSleep": true,
+          "DisableNicPowerSave": true
+        },
+        "interval_minutes": 1440,
+        "alert_on_exit_code_nonzero": true,
+        "auto_resolve": true,
+        "remediation_ref": "scripts/windows/maintenance/Set-AlwaysOnPowerPolicy.ps1"
+      }
+    ],
+    "notes": "Pair with BIOS/UEFI 'Restore on AC Power Loss: Power On' and maintenance-window patch policies for true 24/7 availability."
+  },
+  "ui_setup_steps": [
+    "Tag target desktops, mini-PCs, kiosks, or servers with always-on (do not apply to mobile laptops expected to sleep on battery).",
+    "Upload scripts/windows/maintenance/Set-AlwaysOnPowerPolicy.ps1 to the Level.io Script Library.",
+    "Run it once manually with -DryRun to review drift and verify whether modern_standby_detected is true.",
+    "Create a daily script-based monitor running -CheckOnly (plus your chosen optional switches) with auto-resolve enabled.",
+    "Optionally attach a remediation automation running the exact same switches without -CheckOnly."
+  ],
+  "last_reviewed": "2026-12-21"
+}

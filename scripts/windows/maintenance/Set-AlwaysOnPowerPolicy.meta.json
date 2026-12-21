@@ -1,0 +1,81 @@
+{
+  "id": "set-always-on-power-policy",
+  "name": "Set Always-On Power Policy",
+  "description": "Enforces or drift-checks Windows always-on power settings: sleep, hibernate, hybrid sleep, unattended sleep, disk idle, USB selective suspend, plus optional DC, lid/button, Fast Startup, and NIC power-save overrides.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "maintenance",
+  "script_path": "scripts/windows/maintenance/Set-AlwaysOnPowerPolicy.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": true,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "IncludeBattery",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Also apply powercfg overrides to DC (battery) profiles."
+    },
+    {
+      "name": "DisableLidSleep",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Set lid-close action (LIDACTION) to Do nothing."
+    },
+    {
+      "name": "DisableSleepButton",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Set sleep button action (SBUTTONACTION) to Do nothing."
+    },
+    {
+      "name": "DisablePowerButton",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Set power button action (PBUTTONACTION) to Do nothing."
+    },
+    {
+      "name": "DisableHibernate",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Disable hibernation (`powercfg /hibernate off`) and Fast Startup (`HiberbootEnabled=0`)."
+    },
+    {
+      "name": "DisableNicPowerSave",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Disable AllowComputerToTurnOffDevice on supported physical network adapters."
+    },
+    {
+      "name": "CheckOnly",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Read-only drift detection; exits 1 if any targeted setting drifted."
+    },
+    {
+      "name": "DryRun",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "Read-only preview of planned changes; exits 0."
+    }
+  ],
+  "exit_codes": {
+    "0": "Fully compliant, successfully enforced, or dry-run completed",
+    "1": "Drift detected (-CheckOnly), apply/verification failure, or unhandled error"
+  },
+  "tags": ["maintenance", "power", "always-on", "sleep", "drift-detection"],
+  "references": ["https://level.io/library/scripts/script-windows-disable-sleep-on-ac-power"],
+  "last_reviewed": "2026-12-21"
+}
