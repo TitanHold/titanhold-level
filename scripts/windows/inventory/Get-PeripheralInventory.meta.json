@@ -1,0 +1,24 @@
+{
+  "id": "get-peripheral-inventory",
+  "name": "Get Peripheral Inventory",
+  "description": "Collects read-only metadata inventory of connected monitors, docks/hubs, USB devices, scanners/cameras, and printers as JSON (no print job titles or file contents).",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "inventory",
+  "script_path": "scripts/windows/inventory/Get-PeripheralInventory.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [],
+  "exit_codes": {
+    "0": "Peripheral inventory collected (partial failures are surfaced in collection_status as 'unknown')",
+    "1": "Unexpected fatal collection error"
+  },
+  "tags": ["inventory", "peripherals", "usb", "docks", "monitors", "printers", "scanners"],
+  "references": ["https://docs.level.io/en/articles/12152745-public-api-getting-started"],
+  "last_reviewed": "2026-12-22"
+}
