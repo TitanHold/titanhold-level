@@ -27,6 +27,58 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+function Test-PathHasReparseAncestor {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RootPath,
+
+        [Parameter(Mandatory = $true)]
+        [string]$CandidatePath
+    )
+
+    $normalizedRoot = [IO.Path]::GetFullPath($RootPath).TrimEnd('\', '/')
+    if ($normalizedRoot.Length -eq 2 -and $normalizedRoot[1] -eq ':') {
+        $normalizedRoot = $normalizedRoot + [IO.Path]::DirectorySeparatorChar
+    }
+    $normalizedCandidate = [IO.Path]::GetFullPath($CandidatePath).TrimEnd('\', '/')
+    if ($normalizedCandidate.Length -eq 2 -and $normalizedCandidate[1] -eq ':') {
+        $normalizedCandidate = $normalizedCandidate + [IO.Path]::DirectorySeparatorChar
+    }
+
+    $rootPrefix = if ($normalizedRoot.EndsWith([string][IO.Path]::DirectorySeparatorChar)) {
+        $normalizedRoot
+    }
+    else {
+        $normalizedRoot + [IO.Path]::DirectorySeparatorChar
+    }
+
+    if (-not $normalizedCandidate.Equals($normalizedRoot, [StringComparison]::OrdinalIgnoreCase) -and
+        -not $normalizedCandidate.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        return $true
+    }
+
+    $current = $normalizedCandidate
+    while ($true) {
+        $attrs = [IO.File]::GetAttributes($current)
+        if (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            return $true
+        }
+        if ($current.Equals($normalizedRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            break
+        }
+        $parent = [IO.Path]::GetDirectoryName($current)
+        if ([string]::IsNullOrEmpty($parent) -or $parent.Equals($current, [StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+        $current = $parent.TrimEnd('\', '/')
+        if ($current.Length -eq 2 -and $current[1] -eq ':') {
+            $current = $current + [IO.Path]::DirectorySeparatorChar
+        }
+    }
+
+    return $false
+}
+
 function Clear-TargetDirectory {
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -45,6 +97,7 @@ function Clear-TargetDirectory {
         files_matched   = 0
         files_deleted   = 0
         files_skipped   = 0
+        reparse_skipped = 0
         bytes_matched   = [int64]0
         bytes_reclaimed = [int64]0
     }
@@ -57,6 +110,7 @@ function Clear-TargetDirectory {
     if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
         throw "Refusing to clean reparse-point target root: '$Path'."
     }
+    $rootFullPath = $rootItem.FullName
 
     $queue = New-Object 'System.Collections.Generic.Queue[System.IO.DirectoryInfo]'
     $queue.Enqueue([System.IO.DirectoryInfo]$rootItem)
@@ -64,8 +118,8 @@ function Clear-TargetDirectory {
     while ($queue.Count -gt 0) {
         $dir = $queue.Dequeue()
         try {
-            $dir.Refresh()
-            if (($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            if (Test-PathHasReparseAncestor -RootPath $rootFullPath -CandidatePath $dir.FullName) {
+                $stats.reparse_skipped++
                 continue
             }
         }
@@ -90,8 +144,8 @@ function Clear-TargetDirectory {
                 }
 
                 try {
-                    $file.Refresh()
-                    if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    if (Test-PathHasReparseAncestor -RootPath $rootFullPath -CandidatePath $file.FullName) {
+                        $stats.reparse_skipped++
                         $stats.files_skipped++
                         continue
                     }
@@ -113,7 +167,15 @@ function Clear-TargetDirectory {
         try {
             foreach ($child in $dir.EnumerateDirectories()) {
                 if (($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
-                    $queue.Enqueue($child)
+                    if (-not (Test-PathHasReparseAncestor -RootPath $rootFullPath -CandidatePath $child.FullName)) {
+                        $queue.Enqueue($child)
+                    }
+                    else {
+                        $stats.reparse_skipped++
+                    }
+                }
+                else {
+                    $stats.reparse_skipped++
                 }
             }
         }

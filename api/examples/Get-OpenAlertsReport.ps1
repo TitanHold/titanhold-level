@@ -2,10 +2,18 @@
 .SYNOPSIS
     Lists Level.io alerts via REST API v2 and prints a compact summary.
 .DESCRIPTION
-    Reads LEVEL_API_KEY from the environment and prints alerts as JSON (default) or table.
+    Reads LEVEL_API_KEY from the environment and prints alerts (default: active) as JSON (default) or table.
+.PARAMETER Status
+    Alert status filter: active (default) or resolved.
+.PARAMETER Format
+    Output format: json (default) or table.
 #>
 [CmdletBinding()]
 param(
+    [Parameter(Mandatory = $false)]
+    [ValidateSet('active', 'resolved')]
+    [string]$Status = 'active',
+
     [Parameter(Mandatory = $false)]
     [ValidateSet('json', 'table')]
     [string]$Format = 'json'
@@ -20,7 +28,7 @@ try {
     Import-Module -Name $modulePath -Force
 
     Connect-LevelApi
-    $alerts = @(Get-LevelAlert)
+    $alerts = @(Get-LevelAlert -Status $Status)
 
     if ($Format -eq 'table') {
         $alerts | Format-Table -AutoSize

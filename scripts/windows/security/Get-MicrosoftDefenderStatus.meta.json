@@ -1,0 +1,33 @@
+{
+  "id": "get-microsoft-defender-status",
+  "name": "Get Microsoft Defender Status",
+  "description": "Read-only health check reporting Microsoft Defender AM service, antivirus, real-time protection, tamper protection, and signature age.",
+  "version": "1.0.0",
+  "platform": "windows",
+  "language": "powershell",
+  "category": "security",
+  "script_path": "scripts/windows/security/Get-MicrosoftDefenderStatus.ps1",
+  "run_as": "system",
+  "timeout_seconds": 60,
+  "powershell_versions": ["5.1", "7+"],
+  "mutates_system": false,
+  "requires_reboot_possible": false,
+  "output_format": "json",
+  "variables": [
+    {
+      "name": "MaxSignatureAgeDays",
+      "type": "integer",
+      "required": false,
+      "default": 0,
+      "description": "Optional maximum allowed signature age in days (0 disables signature age gating)."
+    }
+  ],
+  "exit_codes": {
+    "0": "Defender active, real-time protection enabled, and signature age within limit",
+    "1": "Defender unhealthy, stale signatures, or query error",
+    "2": "Defender PowerShell module unavailable"
+  },
+  "tags": ["security", "defender", "antivirus", "monitoring", "audit"],
+  "references": ["https://learn.microsoft.com/en-us/powershell/module/defender/get-mpcomputerstatus"],
+  "last_reviewed": "2026-12-23"
+}

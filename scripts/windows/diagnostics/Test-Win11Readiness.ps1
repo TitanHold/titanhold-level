@@ -67,7 +67,8 @@ try {
     }
 
     $alreadyWin11 = ([int]$os.BuildNumber -ge 22000)
-    $checksPassed = $is64Bit -and $ramOk -and $diskOk -and $cpuCoresOk -and ($firmwareType -eq 'UEFI') -and $tpmOk
+    $secureBootOk = ($secureBoot -eq $true)
+    $checksPassed = $is64Bit -and $ramOk -and $diskOk -and $cpuCoresOk -and ($firmwareType -eq 'UEFI') -and $secureBootOk -and $tpmOk
 
     $report = [ordered]@{
         timestamp        = (Get-Date).ToUniversalTime().ToString('o')

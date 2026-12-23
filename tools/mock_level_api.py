@@ -155,19 +155,25 @@ def _build_seed_state() -> dict[str, Any]:
             {
                 "id": "alt_001",
                 "device_id": "dev_001",
-                "status": "active",
+                "device_hostname": "mock-ws-01",
                 "name": "High Disk Utilization",
+                "description": "Disk free < 10.0%",
+                "payload": "8.42% (43.1 GB) remaining",
                 "severity": "warning",
-                "created_at": _iso_utc(delta_hours=-2),
+                "is_resolved": False,
+                "started_at": _iso_utc(delta_hours=-2),
                 "resolved_at": None,
             },
             {
                 "id": "alt_002",
                 "device_id": "dev_003",
-                "status": "resolved",
+                "device_hostname": "mock-srv-01",
                 "name": "Service Stopped",
+                "description": "Critical Windows service is stopped",
+                "payload": "Service: Spooler",
                 "severity": "critical",
-                "created_at": _iso_utc(delta_days=-2),
+                "is_resolved": True,
+                "started_at": _iso_utc(delta_days=-2),
                 "resolved_at": _iso_utc(delta_days=-1),
             },
         ],
@@ -210,18 +216,32 @@ def _build_seed_state() -> dict[str, Any]:
             {
                 "id": "upd_001",
                 "device_id": "dev_001",
-                "status": "available",
+                "device_hostname": "mock-ws-01",
+                "name": "KB5000001 Cumulative Security Update (Mock)",
+                "description": "Mock cumulative security update for offline testing.",
                 "category": "security",
-                "title": "KB5000001 Cumulative Security Update (Mock)",
-                "created_at": _iso_utc(delta_days=-1),
+                "version": "1.0.0",
+                "size": 12345678,
+                "kb_ids": ["KB5000001"],
+                "is_available": True,
+                "error": None,
+                "published_on": _iso_utc(delta_days=-1),
+                "installed_on": None,
             },
             {
                 "id": "upd_002",
                 "device_id": "dev_003",
-                "status": "installed",
+                "device_hostname": "mock-srv-01",
+                "name": "Mock NIC Driver Update 1.2.3",
+                "description": "Mock network adapter driver update.",
                 "category": "driver",
-                "title": "Mock NIC Driver Update 1.2.3",
-                "created_at": _iso_utc(delta_days=-7),
+                "version": "1.2.3",
+                "size": 2345678,
+                "kb_ids": [],
+                "is_available": False,
+                "error": None,
+                "published_on": _iso_utc(delta_days=-14),
+                "installed_on": _iso_utc(delta_days=-7),
             },
         ],
         "automations": [
@@ -243,16 +263,26 @@ def _build_seed_state() -> dict[str, Any]:
         "webhooks": [
             {
                 "id": "wh_open",
-                "token": "mock-open-hook",
+                "name": "Open Wake-on-LAN Webhook",
+                "_token": "mock-open-hook",
                 "automation_id": "aut_002",
-                "requires_auth": False,
+                "automation_name": "Mock Wake-on-LAN Relay",
+                "automation_description": "Sends Wake-on-LAN magic packet.",
+                "group_id": None,
+                "group_name": None,
+                "requires_authorization_header": False,
                 "parameters": ["MacAddress", "TargetCidr"],
             },
             {
                 "id": "wh_auth",
-                "token": "mock-auth-hook",
+                "name": "Authenticated Onboarding Webhook",
+                "_token": "mock-auth-hook",
                 "automation_id": "aut_001",
-                "requires_auth": True,
+                "automation_name": "Mock Onboarding Pipeline",
+                "automation_description": "Runs endpoint onboarding tasks.",
+                "group_id": "grp_001",
+                "group_name": "Root Office",
+                "requires_authorization_header": True,
                 "parameters": ["Reason"],
             },
         ],
@@ -372,6 +402,28 @@ class MockLevelState:
                     continue
                 out[field] = copy.deepcopy(inc.get(field, []))
         return out
+
+    def serialize_tag(self, tag: dict[str, Any]) -> dict[str, Any]:
+        count = sum(1 for d in self.data["devices"] if tag["name"] in d["tags"])
+        return {
+            "id": tag["id"],
+            "name": tag["name"],
+            "device_count": count,
+        }
+
+    def serialize_webhook(self, wh: dict[str, Any], port: int) -> dict[str, Any]:
+        return {
+            "id": wh["id"],
+            "name": wh["name"],
+            "automation_id": wh["automation_id"],
+            "automation_name": wh["automation_name"],
+            "automation_description": wh.get("automation_description"),
+            "group_id": wh.get("group_id"),
+            "group_name": wh.get("group_name"),
+            "url": f"http://127.0.0.1:{port}/v2/automations/webhooks/{wh['_token']}",
+            "requires_authorization_header": bool(wh["requires_authorization_header"]),
+            "parameters": copy.deepcopy(wh["parameters"]),
+        }
 
     def paginate(self, items: list[dict[str, Any]], query: dict[str, list[str]]) -> dict[str, Any]:
         raw_limit = query.get("limit", ["20"])[0]
@@ -569,11 +621,13 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                     fault_count = len(state.faults)
                 return (200, {"status": "queued", "fault_count": fault_count}, {})
             if method == "GET" and path == "/_mock/sample-webhook":
+                with state.lock:
+                    sample_alert = copy.deepcopy(state.data["alerts"][0])
                 sample_obj = {
-                    "event": "alert_active",
-                    "timestamp": _iso_utc(),
-                    "device_id": "dev_001",
-                    "alert_id": "alt_001",
+                    "event_type": "alert_active",
+                    "event_id": "00000000-0000-4000-8000-000000000001",
+                    "occurred_at": _iso_utc(),
+                    "data": sample_alert,
                 }
                 raw_payload = json.dumps(sample_obj, separators=(",", ":")).encode("utf-8")
                 sig = "sha256=" + hmac.new(
@@ -611,10 +665,10 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
             m_wh = re.fullmatch(r"/v2/automations/webhooks/([^/]+)", path)
             if m_wh and method == "POST":
                 token = urllib.parse.unquote(m_wh.group(1))
-                wh = next((w for w in state.data["webhooks"] if w["token"] == token), None)
+                wh = next((w for w in state.data["webhooks"] if w["_token"] == token), None)
                 if wh is None:
                     return (404, {"error": "Record not found"})
-                if wh["requires_auth"]:
+                if wh["requires_authorization_header"]:
                     err = self._require_auth(auth_scheme, auth_role, write=True)
                     if err:
                         return err
@@ -753,13 +807,13 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                     if did:
                         dev = next((d for d in state.data["devices"] if d["id"] == did), None)
                         tags = [t for t in tags if dev and t["name"] in dev["tags"]]
-                    return (200, state.paginate(copy.deepcopy(tags), query))
+                    return (200, state.paginate([state.serialize_tag(t) for t in tags], query))
                 if method == "POST":
                     if not isinstance(body, dict) or not body.get("name"):
                         return (422, {"errors": ["name is required"]})
                     tag = {"id": state.alloc_id("tag"), "name": str(body["name"])}
                     state.data["tags"].append(tag)
-                    return (201, copy.deepcopy(tag))
+                    return (201, state.serialize_tag(tag))
 
             m = re.fullmatch(r"/v2/tags/([^/]+)/devices", path)
             if m:
@@ -774,7 +828,7 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                     for d in state.data["devices"]:
                         if d["id"] in device_ids and tag["name"] not in d["tags"]:
                             d["tags"].append(tag["name"])
-                    return (200, copy.deepcopy(tag))
+                    return (200, state.serialize_tag(tag))
                 if method == "DELETE":
                     for d in state.data["devices"]:
                         if d["id"] in device_ids and tag["name"] in d["tags"]:
@@ -788,7 +842,7 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                 if tag is None:
                     return (404, {"error": "Record not found"})
                 if method == "GET":
-                    return (200, copy.deepcopy(tag))
+                    return (200, state.serialize_tag(tag))
                 if method == "PATCH":
                     if isinstance(body, dict) and body.get("name") is not None:
                         old_name = tag["name"]
@@ -796,7 +850,7 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                         tag["name"] = new_name
                         for d in state.data["devices"]:
                             d["tags"] = [new_name if tn == old_name else tn for tn in d["tags"]]
-                    return (200, copy.deepcopy(tag))
+                    return (200, state.serialize_tag(tag))
                 if method == "DELETE":
                     state.data["tags"] = [t for t in state.data["tags"] if t["id"] != tid]
                     return (204, None)
@@ -808,8 +862,10 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                 if did:
                     alerts = [a for a in alerts if a["device_id"] == did]
                 st = query.get("status", [None])[0]
-                if st:
-                    alerts = [a for a in alerts if a["status"] == st]
+                if st == "active":
+                    alerts = [a for a in alerts if not a["is_resolved"]]
+                elif st == "resolved":
+                    alerts = [a for a in alerts if a["is_resolved"]]
                 return (200, state.paginate(copy.deepcopy(alerts), query))
 
             m = re.fullmatch(r"/v2/alerts/([^/]+)/resolve", path)
@@ -818,8 +874,8 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                 alt = next((a for a in state.data["alerts"] if a["id"] == aid), None)
                 if alt is None:
                     return (404, {"error": "Record not found"})
-                if alt["status"] != "resolved":
-                    alt["status"] = "resolved"
+                if not alt["is_resolved"]:
+                    alt["is_resolved"] = True
                     alt["resolved_at"] = _iso_utc()
                 return (200, copy.deepcopy(alt))
 
@@ -862,8 +918,10 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                 if did:
                     upds = [u for u in upds if u["device_id"] == did]
                 st = query.get("status", [None])[0]
-                if st:
-                    upds = [u for u in upds if u["status"] == st]
+                if st == "available":
+                    upds = [u for u in upds if u["is_available"]]
+                elif st == "installed":
+                    upds = [u for u in upds if not u["is_available"] and u.get("installed_on") is not None]
                 cat = query.get("category", [None])[0]
                 if cat:
                     upds = [u for u in upds if u["category"] == cat]
@@ -882,7 +940,9 @@ def _make_handler(state: MockLevelState) -> type[BaseHTTPRequestHandler]:
                 return (200, state.paginate(copy.deepcopy(state.data["automations"]), query))
 
             if path == "/v2/automations/webhooks" and method == "GET":
-                return (200, state.paginate(copy.deepcopy(state.data["webhooks"]), query))
+                server_port = int(self.server.server_address[1])
+                hooks = [state.serialize_webhook(w, server_port) for w in state.data["webhooks"]]
+                return (200, state.paginate(hooks, query))
 
             m = re.fullmatch(r"/v2/automation-runs/([^/]+)", path)
             if m and method == "GET":

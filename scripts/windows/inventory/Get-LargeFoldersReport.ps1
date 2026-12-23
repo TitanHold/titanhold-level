@@ -26,12 +26,35 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 try {
+    if ([string]::IsNullOrWhiteSpace($RootPath)) {
+        Write-Error 'RootPath must not be empty.'
+        exit 1
+    }
+    # Reject UNC syntax before Test-Path/Get-Item to avoid outbound SMB/NTLM coercion under LOCAL SYSTEM.
+    if ($RootPath -match '^(?:[\\/]{2}|FileSystem::[\\/]{2})') {
+        Write-Error "Refusing UNC path RootPath: '$RootPath'."
+        exit 1
+    }
+
     if (-not (Test-Path -LiteralPath $RootPath -PathType Container)) {
         Write-Error "RootPath does not exist: '$RootPath'."
         exit 1
     }
 
     $rootItem = Get-Item -LiteralPath $RootPath -Force -ErrorAction Stop
+    if ($null -eq $rootItem.PSProvider -or $rootItem.PSProvider.Name -ne 'FileSystem') {
+        $providerName = if ($null -ne $rootItem.PSProvider) { $rootItem.PSProvider.Name } else { 'unknown' }
+        Write-Error "RootPath must reside on a FileSystem PSDrive (got '$providerName')."
+        exit 1
+    }
+    if ([string]$rootItem.FullName -match '^[\\/]{2}') {
+        Write-Error "Refusing UNC-backed RootPath: '$RootPath'."
+        exit 1
+    }
+    if ($null -ne $rootItem.PSDrive -and [string]$rootItem.PSDrive.DisplayRoot -match '^[\\/]{2}') {
+        Write-Error "Refusing network-mapped drive RootPath: '$RootPath'."
+        exit 1
+    }
     if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
         Write-Error "Refusing to traverse reparse point RootPath: '$RootPath'."
         exit 1

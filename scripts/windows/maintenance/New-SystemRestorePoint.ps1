@@ -52,21 +52,45 @@ try {
         exit 0
     }
 
-    Enable-ComputerRestore -Drive $driveRoot -ErrorAction Stop
-    $beforePoints = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue)
+    $enableResult = Invoke-CimMethod -Namespace 'root\default' -ClassName 'SystemRestore' -MethodName 'Enable' -Arguments @{ Drive = $driveRoot } -ErrorAction Stop
+    $enableCode = if ($null -ne $enableResult -and $null -ne $enableResult.PSObject.Properties['ReturnValue']) {
+        [uint32]$enableResult.ReturnValue
+    }
+    else {
+        [uint32]1
+    }
+    if ($enableCode -ne 0) {
+        throw "SystemRestore.Enable returned error code $enableCode for '$driveRoot'."
+    }
+
+    $beforePoints = @(Get-CimInstance -Namespace 'root\default' -ClassName 'SystemRestore' -ErrorAction SilentlyContinue)
     $maxBefore = 0
     foreach ($pt in $beforePoints) {
-        if ($null -ne $pt -and [int]$pt.SequenceNumber -gt $maxBefore) {
+        if ($null -ne $pt -and $null -ne $pt.PSObject.Properties['SequenceNumber'] -and [int]$pt.SequenceNumber -gt $maxBefore) {
             $maxBefore = [int]$pt.SequenceNumber
         }
     }
 
-    Checkpoint-Computer -Description $cleanDesc -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
+    # RestorePointType 12 = MODIFY_SETTINGS; EventType 100 = BEGIN_SYSTEM_CHANGE
+    $createResult = Invoke-CimMethod -Namespace 'root\default' -ClassName 'SystemRestore' -MethodName 'CreateRestorePoint' -Arguments @{
+        Description      = $cleanDesc
+        RestorePointType = [uint32]12
+        EventType        = [uint32]100
+    } -ErrorAction Stop
+    $createCode = if ($null -ne $createResult -and $null -ne $createResult.PSObject.Properties['ReturnValue']) {
+        [uint32]$createResult.ReturnValue
+    }
+    else {
+        [uint32]1
+    }
+    if ($createCode -ne 0) {
+        throw "SystemRestore.CreateRestorePoint returned error code $createCode."
+    }
 
-    $afterPoints = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue)
+    $afterPoints = @(Get-CimInstance -Namespace 'root\default' -ClassName 'SystemRestore' -ErrorAction SilentlyContinue)
     $maxAfter = $maxBefore
     foreach ($pt in $afterPoints) {
-        if ($null -ne $pt -and [int]$pt.SequenceNumber -gt $maxAfter) {
+        if ($null -ne $pt -and $null -ne $pt.PSObject.Properties['SequenceNumber'] -and [int]$pt.SequenceNumber -gt $maxAfter) {
             $maxAfter = [int]$pt.SequenceNumber
         }
     }
