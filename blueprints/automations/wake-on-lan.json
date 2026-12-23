@@ -58,16 +58,17 @@
         "parameters": {
           "MacAddress": "{{MacAddress}}",
           "TargetCidr": "{{TargetCidr}}"
-        }
+        },
+        "notes": "SECURITY: Pre-execution {{VariableName}} substitution occurs before PowerShell parsing, so @' ... '@ here-strings are escapable via \\n'@ before post-assignment regex runs. Require an Authorization header on this webhook AND enforce strict MAC/CIDR allowlist validation or Base64 encoding upstream before invoking the webhook. Invoke-WakeOnLan.ps1 declares Mandatory param() arguments; wrap or adapt it cleanly for unattended Script Library execution."
       }
     ]
   },
   "ui_setup_steps": [
     "Create custom fields cf_mac_address (Device), cf_wake_on_lan_subnet (Group), and cf_wake_on_lan_relay_device_id (Group). Restrict cf_wake_on_lan_subnet strictly to valid CIDR notation (no single quotes).",
-    "Upload scripts/windows/remediation/Invoke-WakeOnLan.ps1 to the Level.io Script Library (see THIRD_PARTY_NOTICES.md for MIT attribution details).",
+    "Upload scripts/windows/remediation/Invoke-WakeOnLan.ps1 to the Level.io Script Library (see THIRD_PARTY_NOTICES.md for MIT attribution details). Note: Invoke-WakeOnLan.ps1 uses Mandatory param() parameters, so invoke it with explicit arguments from a wrapper (or adapt to validated non-mandatory inputs for unattended Script Library UX).",
     "Create the Capture MAC Address automation using the osquery snippet and save output to cf_mac_address (Verify in tenant whether stdout includes headers/JSON vs raw MAC text).",
-    "Create the Relay Send Magic Packet automation with a Webhook trigger requiring an Authorization header, binding MacAddress and TargetCidr via single-quoted here-string (@' ... '@) if wrapping Invoke-WakeOnLan.ps1.",
+    "Create the Relay Send Magic Packet automation with a Webhook trigger requiring an Authorization header. Do NOT rely solely on PowerShell @' ... '@ here-strings to wrap untrusted {{MacAddress}}/{{TargetCidr}} values — pre-execution substitution allows \\n'@ parse-time breakout as LOCAL SYSTEM. Require authenticated callers and strictly allowlist or Base64-encode inputs upstream, decoding and re-validating inside the wrapper before calling Invoke-WakeOnLan.ps1.",
     "Create the on-demand Wake Offline Device automation calling the webhook URL with the relay device ID, MAC, and subnet CIDR (test with -DryRun first)."
   ],
-  "last_reviewed": "2026-12-21"
+  "last_reviewed": "2026-12-23"
 }

@@ -124,6 +124,25 @@ PS7_SYNTAX_PATTERNS = [
     ("-FollowSymlink parameter (PS 6+ only)", re.compile(r"-FollowSymlink\b")),
 ]
 
+REMOVED_PS7_CMDLETS = [
+    ("Enable-ComputerRestore (removed in PS 6/7+)", re.compile(r"\bEnable-ComputerRestore\b")),
+    ("Get-ComputerRestorePoint (removed in PS 6/7+)", re.compile(r"\bGet-ComputerRestorePoint\b")),
+    ("Checkpoint-Computer (removed in PS 6/7+)", re.compile(r"\bCheckpoint-Computer\b")),
+    ("Get-WmiObject (removed in PS 6/7+)", re.compile(r"\bGet-WmiObject\b")),
+]
+
+
+def _check_removed_ps7_cmdlets(path: Path, rel: str, errors: list[str]) -> None:
+    text = path.read_text(encoding="utf-8")
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        if line.lstrip().startswith("#"):
+            continue
+        for label, pattern in REMOVED_PS7_CMDLETS:
+            if pattern.search(line):
+                errors.append(
+                    f"{rel}:{line_no}: PS 7+ incompatible cmdlet ({label})"
+                )
+
 
 def iter_repo_files() -> tuple[list[Path], set[Path]]:
     files: set[Path] = set()
@@ -385,6 +404,15 @@ def validate_scripts_tree(errors: list[str]) -> None:
             errors.append(f"{rel}: root JSON value must be an object")
             continue
         validate_script_meta(rel, data, errors)
+        ps_versions = data.get("powershell_versions")
+        script_path = data.get("script_path")
+        if (
+            isinstance(ps_versions, list)
+            and "7+" in ps_versions
+            and isinstance(script_path, str)
+            and (ROOT / script_path).is_file()
+        ):
+            _check_removed_ps7_cmdlets(ROOT / script_path, script_path, errors)
         sid = data.get("id")
         if isinstance(sid, str):
             if sid in seen_ids:

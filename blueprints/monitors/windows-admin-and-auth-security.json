@@ -35,19 +35,19 @@
       },
       {
         "name": "defender_health",
-        "script_ref": "scripts/windows/security/Enable-MicrosoftDefender.ps1",
-        "parameters": { "CheckOnly": true },
+        "script_ref": "scripts/windows/security/Get-MicrosoftDefenderStatus.ps1",
+        "parameters": {},
         "interval_minutes": 360,
         "alert_on_exit_code_nonzero": true
       }
     ]
   },
   "ui_setup_steps": [
-    "Upload Get-LocalAdminAudit.ps1, Get-AdminLogonEvents.ps1, and Enable-MicrosoftDefender.ps1 to the Script Library.",
-    "Set the UI timeout for Enable-MicrosoftDefender.ps1 to 180 seconds (required when signature updates run; safe headroom for health checks).",
+    "Upload Get-LocalAdminAudit.ps1, Get-AdminLogonEvents.ps1, and read-only Get-MicrosoftDefenderStatus.ps1 to the Script Library (use Enable-MicrosoftDefender.ps1 separately as an explicit remediation action if desired).",
     "Create a Monitor Policy targeting managed-windows and configure script-based checks matching the intervals above.",
-    "Customize AllowedPrincipals for Get-LocalAdminAudit.ps1 before enabling alerts (default example contains only Administrator).",
+    "Customize AllowedPrincipals for Get-LocalAdminAudit.ps1 before enabling alerts (default example contains only Administrator; empty allowlists fail closed).",
+    "Optionally pass MaxSignatureAgeDays (e.g., 7) to Get-MicrosoftDefenderStatus.ps1 to alert on stale antivirus definitions.",
     "Verify privileged logon baseline counts before activating 4672 alerting."
   ],
-  "last_reviewed": "2026-12-21"
+  "last_reviewed": "2026-12-23"
 }

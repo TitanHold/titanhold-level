@@ -32,18 +32,35 @@ Always emit an explicit `exit 0` or `exit 1` (or higher) in `try`/`catch` blocks
 
 Because Level.io substitutes `{{VariableName}}` **before** PowerShell parses the script, never place a placeholder directly inside a `param()` default (e.g., `param([string]$ServiceName = '{{service_name}}')` breaks out on any `'`, `"`, or closing parenthesis and allows command injection).
 
-Instead, wrap the value in a **single-quoted here-string** (`@' ... '@`) and validate it strictly with regex or an allowlist before passing it to the script logic (note: reject inputs containing a newline followed by `'@`):
+> **Warning — Parse-time `@' ... '@` escape**: A single-quoted PowerShell here-string (`@' ... '@`) is **NOT** a security boundary against untrusted `{{VariableName}}` values. Because substitution occurs before parsing, any payload containing a newline followed by `'@` (for example `\n'@\n<PowerShell code>`) closes the here-string at parse time and executes arbitrary commands as `LOCAL SYSTEM` **before** any post-assignment `-notmatch` check runs.
+
+Required defenses when passing dynamic variables or webhook parameters to endpoint scripts:
+
+1. **Require authenticated callers**: Enable **Require Authorization header** on Level.io automation webhooks so unauthenticated parties cannot inject payloads.
+2. **Enforce strict upstream allowlisting or Base64 encoding**: Validate values in the calling automation/service against a strict allowlist (for example, MAC address or IPv4 CIDR) or Base64-encode inputs upstream (standard Base64 `[A-Za-z0-9+/=]` contains no newlines, quotes, or `@`), then strictly validate the decoded value in PowerShell before passing it to commands or paths.
+3. **Only use `@' ... '@` as a secondary quoting aid** for trusted, upstream-sanitized values (defense in depth), never as the sole protection for untrusted input:
 
 ```powershell
-$rawServiceName = @'
-{{service_name}}
+# Defense in depth ONLY: caller must be authenticated AND strictly allowlist
+# or Base64-encode {{service_name_b64}} upstream before substitution.
+$rawServiceNameB64 = @'
+{{service_name_b64}}
 '@
-$rawServiceName = $rawServiceName.Trim()
+$rawServiceNameB64 = $rawServiceNameB64.Trim()
+if ($rawServiceNameB64 -notmatch '^[A-Za-z0-9+/=]{1,344}$') {
+    Write-Error 'Invalid Base64 service name format.'
+    exit 1
+}
+$rawServiceName = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($rawServiceNameB64))
 if ($rawServiceName -notmatch '^[A-Za-z0-9_.\-]{1,256}$') {
-    Write-Error 'Invalid service name format.'
+    Write-Error 'Invalid decoded service name format.'
     exit 1
 }
 ```
+
+#### `Mandatory` `param()` Script Library UX
+
+Scripts in this repository often declare `[Parameter(Mandatory = $true)]` in `param()` blocks (for example, `Invoke-WakeOnLan.ps1`). When pasting a script directly into the Level.io Script Library for unattended execution, PowerShell will fail or hang waiting for interactive input if a `Mandatory` parameter is omitted. Either pass all required arguments explicitly via a wrapper script (with the upstream authentication and allowlist/Base64 guarantees above), or adapt the Script Library copy to accept non-mandatory runtime-validated variables sourced safely from automation settings.
 
 ### Custom Field Reference Prefix (`cf_`)
 

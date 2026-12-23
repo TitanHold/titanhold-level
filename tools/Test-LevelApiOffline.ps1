@@ -138,6 +138,7 @@ $tmpDir = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ('titanhold-leve
 $null = New-Item -ItemType Directory -Path $tmpDir -Force
 $readyFile = Join-Path -Path $tmpDir -ChildPath 'ready.json'
 $proc = $null
+$mockPid = $null
 $rootUrl = $null
 $baseUrl = $null
 
@@ -319,7 +320,7 @@ try {
     $null = Remove-LevelTag -Id $newTag.id -Confirm:$false
 
     $resolvedAlt = Resolve-LevelAlert -Id 'alt_001' -Confirm:$false
-    Test-Assertion -Condition ($resolvedAlt.status -eq 'resolved') -Message 'Resolve-LevelAlert did not resolve alt_001.'
+    Test-Assertion -Condition ($resolvedAlt.is_resolved -eq $true) -Message 'Resolve-LevelAlert did not set is_resolved=true on alt_001.'
 
     Test-Assertion -Condition (@(Get-LevelActivity).Count -eq 3) -Message 'Get-LevelActivity count mismatch.'
     Test-Assertion -Condition (@(Get-LevelUpdate -Status 'available').Count -eq 1) -Message 'Get-LevelUpdate status filter mismatch.'
@@ -348,7 +349,7 @@ try {
 
     $alertsRun = Invoke-ExampleScript -RelativePath 'api\examples\Get-OpenAlertsReport.ps1' -ScriptArgs @('-Format', 'json') -ExpectedExit 0
     $alertsJson = $alertsRun.Output | ConvertFrom-Json
-    Test-Assertion -Condition (@($alertsJson).Count -eq 2) -Message 'Get-OpenAlertsReport.ps1 did not return 2 alerts.'
+    Test-Assertion -Condition (@($alertsJson).Count -eq 1 -and @($alertsJson)[0].id -eq 'alt_001' -and @($alertsJson)[0].is_resolved -eq $false) -Message 'Get-OpenAlertsReport.ps1 did not return 1 active alert (alt_001).'
 
     $updatesRun = Invoke-ExampleScript -RelativePath 'api\examples\Get-PendingUpdatesReport.ps1' -ScriptArgs @('-Status', 'available', '-Format', 'json') -ExpectedExit 0
     $updatesJson = $updatesRun.Output | ConvertFrom-Json

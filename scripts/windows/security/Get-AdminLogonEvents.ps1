@@ -37,13 +37,27 @@ try {
         [math]::Min([math]::Max($Threshold * 10, 2000), 50000)
     }
 
+    $startIso = (Get-Date).AddHours(-$HoursBack).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
     $events = @()
     try {
-        $events = @(Get-WinEvent -FilterHashtable @{
-                LogName   = 'Security'
-                Id        = $eventId
-                StartTime = (Get-Date).AddHours(-$HoursBack)
-            } -MaxEvents $maxEvents -ErrorAction Stop)
+        if ($EventType -eq 'PrivilegedLogon') {
+            $filterXml = @"
+<QueryList>
+  <Query Id="0" Path="Security">
+    <Select Path="Security">*[System[(EventID=4672) and TimeCreated[@SystemTime&gt;='$startIso']]]</Select>
+    <Suppress Path="Security">*[System[(EventID=4672)] and EventData[Data[@Name='SubjectUserSid']='S-1-5-18' or Data[@Name='SubjectUserSid']='S-1-5-19' or Data[@Name='SubjectUserSid']='S-1-5-20' or Data[@Name='SubjectUserSid']='S-1-5-90-0' or Data[@Name='SubjectUserSid']='S-1-5-96-0']]</Suppress>
+  </Query>
+</QueryList>
+"@
+            $events = @(Get-WinEvent -FilterXml $filterXml -MaxEvents $maxEvents -ErrorAction Stop)
+        }
+        else {
+            $events = @(Get-WinEvent -FilterHashtable @{
+                    LogName   = 'Security'
+                    Id        = $eventId
+                    StartTime = (Get-Date).AddHours(-$HoursBack)
+                } -MaxEvents $maxEvents -ErrorAction Stop)
+        }
     }
     catch {
         if ($_.FullyQualifiedErrorId -notmatch 'NoMatchingEventsFound') {
@@ -51,6 +65,7 @@ try {
         }
     }
 
+    $truncated = ($events.Count -ge $maxEvents)
     $filteredEvents = New-Object System.Collections.Generic.List[object]
     $filteredSystemCount = 0
     foreach ($ev in $events) {
@@ -102,6 +117,7 @@ try {
         threshold             = $Threshold
         match_count           = $matchCount
         filtered_system_count = $filteredSystemCount
+        truncated             = $truncated
         breached              = $breached
         sample                = $samples.ToArray()
     } | ConvertTo-Json -Depth 5 -Compress

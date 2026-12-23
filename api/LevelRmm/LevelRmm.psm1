@@ -121,20 +121,78 @@ function Get-RetryAfterSecond {
 }
 
 function Protect-LevelErrorText {
-    param([Parameter(Mandatory = $false)][AllowEmptyString()][string]$Text)
+    param(
+        [Parameter(Mandatory = $false)][AllowEmptyString()][string]$Text,
+        [Parameter(Mandatory = $false)][AllowEmptyString()][string]$Secret
+    )
 
     if ([string]::IsNullOrEmpty($Text)) {
         return ''
     }
-    $safe = $Text -replace '/automations/webhooks/[^/?#\s"'']+', '/automations/webhooks/{token}'
+    $safe = $Text
+    if (-not [string]::IsNullOrEmpty($Secret)) {
+        $safe = $safe.Replace($Secret, '{redacted}')
+    }
+    $safe = $safe -replace '(?i)(/?automations/webhooks/)[^/?#\s"'']+', '$1{token}'
     $safe = $safe -replace '(https?://)[^/@\s]+@', '$1***@'
     return $safe
+}
+
+function Set-LevelTlsPolicy {
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        $currentProto = [int][System.Net.ServicePointManager]::SecurityProtocol
+        if ($currentProto -ne 0) {
+            $desiredProto = [System.Net.SecurityProtocolType]::Tls12
+            if ([Enum]::IsDefined([System.Net.SecurityProtocolType], 'Tls13')) {
+                $tls13 = [System.Net.SecurityProtocolType]([Enum]::Parse([System.Net.SecurityProtocolType], 'Tls13'))
+                $desiredProto = $desiredProto -bor $tls13
+            }
+            [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor $desiredProto
+        }
+    }
+}
+
+function Test-SameOrigin {
+    param(
+        [Parameter(Mandatory = $true)][System.Uri]$LeftUri,
+        [Parameter(Mandatory = $true)][System.Uri]$RightUri
+    )
+
+    return (
+        [string]::Equals($LeftUri.Scheme, $RightUri.Scheme, [StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals($LeftUri.DnsSafeHost, $RightUri.DnsSafeHost, [StringComparison]::OrdinalIgnoreCase) -and
+        ($LeftUri.Port -eq $RightUri.Port)
+    )
+}
+
+function Assert-LevelResourceId {
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value,
+        [Parameter(Mandatory = $false)][string]$ParameterName = 'Id',
+        [Parameter(Mandatory = $false)][switch]$RedactValue
+    )
+
+    $invalid = (
+        [string]::IsNullOrWhiteSpace($Value) -or
+        ($Value -ne $Value.Trim()) -or
+        ($Value -eq '.') -or
+        ($Value -eq '..') -or
+        ($Value -match '[\x00-\x1F\x7F/\\?#%]')
+    )
+    if ($invalid) {
+        if ($RedactValue) {
+            throw "Invalid $ParameterName value. Value must not be empty, contain surrounding whitespace, be '.' or '..', or include control characters, '/', '\', '?', '#', or '%'."
+        }
+        $safeVal = Protect-LevelErrorText -Text $Value
+        throw "Invalid $ParameterName '$safeVal'. Value must not be empty, contain surrounding whitespace, be '.' or '..', or include control characters, '/', '\', '?', '#', or '%'."
+    }
 }
 
 function Test-AllowedApiBaseUrl {
     param(
         [Parameter(Mandatory = $true)][string]$Url,
-        [Parameter(Mandatory = $false)][bool]$AllowInsecureLoopback = $false
+        [Parameter(Mandatory = $false)][bool]$AllowInsecureLoopback = $false,
+        [Parameter(Mandatory = $false)][bool]$AllowCustomHost = $false
     )
 
     $uri = $null
@@ -144,12 +202,16 @@ function Test-AllowedApiBaseUrl {
     if (-not [string]::IsNullOrEmpty($uri.UserInfo) -or -not [string]::IsNullOrEmpty($uri.Query) -or -not [string]::IsNullOrEmpty($uri.Fragment)) {
         return $false
     }
+    $dnsHost = $uri.DnsSafeHost
+    $customHostEnabled = $AllowCustomHost -or ($env:LEVEL_API_ALLOW_CUSTOM_HOST -eq '1')
     if ($uri.Scheme -eq 'https') {
-        return $true
+        if (($dnsHost -ieq 'api.level.io' -and $uri.Port -eq 443) -or $customHostEnabled) {
+            return $true
+        }
+        return $false
     }
     $loopbackEnabled = $AllowInsecureLoopback -or ($env:LEVEL_API_ALLOW_INSECURE_LOOPBACK -eq '1')
     if ($uri.Scheme -eq 'http' -and $loopbackEnabled -and $uri.IsLoopback) {
-        $dnsHost = $uri.DnsSafeHost
         if ($dnsHost -ieq 'localhost') {
             return $true
         }
@@ -166,9 +228,10 @@ function Connect-LevelApi {
     .SYNOPSIS
         Configures the module session for Level.io Public REST API v2.
     .DESCRIPTION
-        Requires HTTPS by default. Plain HTTP is accepted only for explicit loopback
-        testing (127.0.0.1, localhost, or ::1) when -AllowInsecureLoopback is passed
-        or $env:LEVEL_API_ALLOW_INSECURE_LOOPBACK is set to '1'.
+        Requires https://api.level.io by default. Custom HTTPS hosts require
+        -AllowCustomHost (or $env:LEVEL_API_ALLOW_CUSTOM_HOST = '1'). Plain HTTP is
+        accepted only for explicit loopback testing (127.0.0.1, localhost, or ::1)
+        when -AllowInsecureLoopback is passed or $env:LEVEL_API_ALLOW_INSECURE_LOOPBACK is '1'.
     #>
     [CmdletBinding()]
     param(
@@ -179,7 +242,10 @@ function Connect-LevelApi {
         [string]$BaseUrl,
 
         [Parameter(Mandatory = $false)]
-        [switch]$AllowInsecureLoopback
+        [switch]$AllowInsecureLoopback,
+
+        [Parameter(Mandatory = $false)]
+        [switch]$AllowCustomHost
     )
 
     if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
@@ -192,9 +258,9 @@ function Connect-LevelApi {
     }
 
     $normalizedUrl = $BaseUrl.Trim().TrimEnd('/')
-    if (-not (Test-AllowedApiBaseUrl -Url $normalizedUrl -AllowInsecureLoopback ([bool]$AllowInsecureLoopback))) {
+    if (-not (Test-AllowedApiBaseUrl -Url $normalizedUrl -AllowInsecureLoopback ([bool]$AllowInsecureLoopback) -AllowCustomHost ([bool]$AllowCustomHost))) {
         $safeBase = Protect-LevelErrorText -Text $BaseUrl
-        throw "Invalid BaseUrl '$safeBase'. Level.io API base URL must be a valid https:// URL without UserInfo/query/fragment (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
+        throw "Invalid BaseUrl '$safeBase'. Level.io API base URL must target https://api.level.io without UserInfo/query/fragment (custom HTTPS hosts require -AllowCustomHost / LEVEL_API_ALLOW_CUSTOM_HOST=1; http:// loopback requires -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
     }
 
     $resolvedKey = $ApiKey
@@ -202,21 +268,36 @@ function Connect-LevelApi {
         if ([string]::IsNullOrWhiteSpace($env:LEVEL_API_KEY)) {
             throw 'No API key supplied. Pass -ApiKey (SecureString) or set $env:LEVEL_API_KEY.'
         }
+        if ($env:LEVEL_API_KEY -match '[\x00-\x1F\x7F]') {
+            throw 'API key must not contain control characters.'
+        }
         $resolvedKey = New-Object System.Security.SecureString
         foreach ($ch in $env:LEVEL_API_KEY.ToCharArray()) {
             $resolvedKey.AppendChar($ch)
         }
         $resolvedKey.MakeReadOnly()
     }
+    else {
+        $candidateKey = $null
+        try {
+            $candidateKey = ConvertFrom-SecureStringToPlainText -SecureValue $resolvedKey
+            if ([string]::IsNullOrWhiteSpace($candidateKey)) {
+                throw 'API key must not be empty.'
+            }
+            if ($candidateKey -match '[\x00-\x1F\x7F]') {
+                throw 'API key must not contain control characters.'
+            }
+        }
+        finally {
+            $candidateKey = $null
+        }
+    }
 
     if ($resolvedKey.Length -eq 0) {
         throw 'API key must not be empty.'
     }
 
-    if ($PSVersionTable.PSEdition -eq 'Desktop') {
-        [System.Net.ServicePointManager]::SecurityProtocol =
-            [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
-    }
+    Set-LevelTlsPolicy
 
     $script:LevelApiSession = [pscustomobject]@{
         BaseUrl      = $normalizedUrl
@@ -273,12 +354,46 @@ function Invoke-LevelApiRequest {
         [string]$BaseUrl,
 
         [Parameter(Mandatory = $false)]
-        [switch]$AllowInsecureLoopback
+        [switch]$AllowInsecureLoopback,
+
+        [Parameter(Mandatory = $false)]
+        [switch]$AllowCustomHost
     )
 
-    if ([string]::IsNullOrWhiteSpace($Path) -or $Path -match '(^|[\\/])\.\.([\\/]|$)' -or $Path -match '(?i)%2e%2e|%2f|%5c' -or $Path -match '[\x00-\x1F]' -or $Path.Contains('\') -or $Path.Contains('?') -or $Path.Contains('#')) {
+    if ([string]::IsNullOrWhiteSpace($Path) -or $Path -match '(?i)%2e|%2f|%5c|%7f' -or $Path -match '[\x00-\x1F\x7F]' -or $Path.Contains('\') -or $Path.Contains('?') -or $Path.Contains('#')) {
         $safeBadPath = Protect-LevelErrorText -Text $Path
-        throw "Invalid API path '$safeBadPath'. Path must not be empty or contain '..' segments, encoded path separators, control characters, backslashes, '?', or '#'."
+        throw "Invalid API path '$safeBadPath'. Path must not be empty or contain encoded traversal/separator characters, control characters, backslashes, '?', or '#'."
+    }
+
+    $decodedPath = $Path
+    for ($round = 0; $round -lt 8; $round++) {
+        $nextDecoded = [Uri]::UnescapeDataString($decodedPath)
+        if ($nextDecoded -match '(?i)%2e|%2f|%5c|%7f' -or $nextDecoded -match '[\x00-\x1F\x7F]' -or $nextDecoded.Contains('\') -or $nextDecoded.Contains('?') -or $nextDecoded.Contains('#')) {
+            $safeBadPath = Protect-LevelErrorText -Text $Path
+            throw "Invalid API path '$safeBadPath'. Path must not contain encoded traversal/separator or control characters."
+        }
+        if ($nextDecoded -eq $decodedPath) {
+            break
+        }
+        $decodedPath = $nextDecoded
+    }
+    if ([Uri]::UnescapeDataString($decodedPath) -ne $decodedPath) {
+        $safeBadPath = Protect-LevelErrorText -Text $Path
+        throw "Invalid API path '$safeBadPath'. Path contains excessively nested percent-encoding."
+    }
+
+    foreach ($candidatePath in @($Path, $decodedPath)) {
+        $noLead = if ($candidatePath.StartsWith('/')) { $candidatePath.Substring(1) } else { $candidatePath }
+        if ([string]::IsNullOrEmpty($noLead)) {
+            $safeBadPath = Protect-LevelErrorText -Text $Path
+            throw "Invalid API path '$safeBadPath'. Path must not be empty."
+        }
+        foreach ($seg in $noLead.Split('/')) {
+            if ($seg -eq '' -or $seg -eq '.' -or $seg -eq '..') {
+                $safeBadPath = Protect-LevelErrorText -Text $Path
+                throw "Invalid API path '$safeBadPath'. Path must not contain empty, '.', or '..' segments."
+            }
+        }
     }
 
     $resolvedBaseUrl = if ($Unauthenticated) {
@@ -295,14 +410,11 @@ function Invoke-LevelApiRequest {
             'https://api.level.io/v2'
         }
         $normalizedUrl = $candidateUrl.Trim().TrimEnd('/')
-        if (-not (Test-AllowedApiBaseUrl -Url $normalizedUrl -AllowInsecureLoopback ([bool]$AllowInsecureLoopback))) {
+        if (-not (Test-AllowedApiBaseUrl -Url $normalizedUrl -AllowInsecureLoopback ([bool]$AllowInsecureLoopback) -AllowCustomHost ([bool]$AllowCustomHost))) {
             $safeCandidate = Protect-LevelErrorText -Text $candidateUrl
-            throw "Invalid BaseUrl '$safeCandidate'. Level.io API base URL must be a valid https:// URL without UserInfo/query/fragment (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
+            throw "Invalid BaseUrl '$safeCandidate'. Level.io API base URL must target https://api.level.io without UserInfo/query/fragment (custom HTTPS hosts require -AllowCustomHost / LEVEL_API_ALLOW_CUSTOM_HOST=1; http:// loopback requires -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
         }
-        if ($PSVersionTable.PSEdition -eq 'Desktop') {
-            [System.Net.ServicePointManager]::SecurityProtocol =
-                [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
-        }
+        Set-LevelTlsPolicy
         $normalizedUrl
     }
     else {
@@ -311,9 +423,15 @@ function Invoke-LevelApiRequest {
         }
         if (-not [string]::IsNullOrWhiteSpace($BaseUrl)) {
             $normalizedOverride = $BaseUrl.Trim().TrimEnd('/')
-            if (-not (Test-AllowedApiBaseUrl -Url $normalizedOverride -AllowInsecureLoopback ([bool]$AllowInsecureLoopback))) {
+            if (-not (Test-AllowedApiBaseUrl -Url $normalizedOverride -AllowInsecureLoopback ([bool]$AllowInsecureLoopback) -AllowCustomHost ([bool]$AllowCustomHost))) {
                 $safeOverride = Protect-LevelErrorText -Text $BaseUrl
-                throw "Invalid BaseUrl '$safeOverride'. Level.io API base URL must be a valid https:// URL without UserInfo/query/fragment (or http:// loopback with -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
+                throw "Invalid BaseUrl '$safeOverride'. Level.io API base URL must target https://api.level.io without UserInfo/query/fragment (custom HTTPS hosts require -AllowCustomHost / LEVEL_API_ALLOW_CUSTOM_HOST=1; http:// loopback requires -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
+            }
+            $sessionUri = New-Object System.Uri ($script:LevelApiSession.BaseUrl)
+            $overrideUri = New-Object System.Uri ($normalizedOverride)
+            if (-not (Test-SameOrigin -LeftUri $sessionUri -RightUri $overrideUri)) {
+                $safeOverride = Protect-LevelErrorText -Text $normalizedOverride
+                throw "Refusing cross-origin BaseUrl override '$safeOverride' on an authenticated request. Pass -Unauthenticated or reconnect with Connect-LevelApi."
             }
             $normalizedOverride
         }
@@ -322,8 +440,17 @@ function Invoke-LevelApiRequest {
         }
     }
 
+    $baseUri = New-Object System.Uri ($resolvedBaseUrl)
     $relativePath = '/' + $Path.TrimStart('/')
     $uriBuilder = New-Object System.UriBuilder ($resolvedBaseUrl + $relativePath)
+
+    $basePathPrefix = $baseUri.AbsolutePath.TrimEnd('/')
+    $expectedPrefix = if ([string]::IsNullOrEmpty($basePathPrefix)) { '/' } else { $basePathPrefix + '/' }
+    if (-not (Test-SameOrigin -LeftUri $baseUri -RightUri $uriBuilder.Uri) -or
+        -not $uriBuilder.Uri.AbsolutePath.StartsWith($expectedPrefix, [StringComparison]::Ordinal)) {
+        $safeBadPath = Protect-LevelErrorText -Text $Path
+        throw "Invalid API path '$safeBadPath'. Resolved URI escapes base URL origin or path prefix."
+    }
 
     if ($null -ne $Query -and $Query.Count -gt 0) {
         $pairs = New-Object System.Collections.Generic.List[string]
@@ -382,8 +509,8 @@ function Invoke-LevelApiRequest {
                 $isRetryable = ($statusCode -eq 429) -or ($isIdempotent -and ($statusCode -in @(500, 502, 503, 504)))
                 if (-not $isRetryable -or $attempt -ge $MaxRetries) {
                     $safeStatus = if ($null -ne $statusCode) { "HTTP $statusCode" } else { 'Request error' }
-                    $safePath = Protect-LevelErrorText -Text $relativePath
-                    $safeMsg = Protect-LevelErrorText -Text $_.Exception.Message
+                    $safePath = Protect-LevelErrorText -Text $relativePath -Secret $plainKey
+                    $safeMsg = Protect-LevelErrorText -Text $_.Exception.Message -Secret $plainKey
                     throw "Level API $Method $safePath failed ($safeStatus): $safeMsg"
                 }
 
@@ -581,7 +708,7 @@ function Get-LevelAlert {
     param(
         [Parameter(Mandatory = $false)][string]$Id,
         [Parameter(Mandatory = $false)][string]$DeviceId,
-        [Parameter(Mandatory = $false)][string]$Status,
+        [Parameter(Mandatory = $false)][ValidateSet('active', 'resolved')][string]$Status,
         [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
         [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
         [Parameter(Mandatory = $false)][ValidateRange(0, 100000)][int]$TotalLimit = 0,
@@ -589,6 +716,7 @@ function Get-LevelAlert {
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        Assert-LevelResourceId -Value $Id -ParameterName 'Id'
         return Invoke-LevelApiRequest -Method 'GET' -Path ('/alerts/' + [Uri]::EscapeDataString($Id))
     }
 
@@ -608,6 +736,7 @@ function Resolve-LevelAlert {
         [Parameter(Mandatory = $true)][string]$Id
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/alerts/' + [Uri]::EscapeDataString($Id) + '/resolve'
     if ($PSCmdlet.ShouldProcess("Level alert '$Id'", "POST $path")) {
         return Invoke-LevelApiRequest -Method 'POST' -Path $path
@@ -638,6 +767,7 @@ function Get-LevelAutomationRun {
         [Parameter(Mandatory = $false)][switch]$IncludeSteps
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $q = @{}
     if ($IncludeSteps) { $q['include_steps'] = 'true' }
     return Invoke-LevelApiRequest -Method 'GET' -Path ('/automation-runs/' + [Uri]::EscapeDataString($Id)) -Query $q
@@ -667,8 +797,11 @@ function Invoke-LevelAutomationWebhook {
         [Parameter(Mandatory = $false)][hashtable]$Parameters,
         [Parameter(Mandatory = $false)][switch]$Unauthenticated,
         [Parameter(Mandatory = $false)][string]$BaseUrl,
-        [Parameter(Mandatory = $false)][switch]$AllowInsecureLoopback
+        [Parameter(Mandatory = $false)][switch]$AllowInsecureLoopback,
+        [Parameter(Mandatory = $false)][switch]$AllowCustomHost
     )
+
+    Assert-LevelResourceId -Value $Token -ParameterName 'Token' -RedactValue
 
     $hasDeviceIds = ($null -ne $DeviceIds -and $DeviceIds.Count -gt 0)
     if ($null -ne $Parameters -and $hasDeviceIds) {
@@ -698,7 +831,20 @@ function Invoke-LevelAutomationWebhook {
             Path   = $path
             Body   = $payload
         }
-        if ($Unauthenticated -or $null -eq $script:LevelApiSession) {
+        $isCrossOrigin = $false
+        if ($null -ne $script:LevelApiSession -and -not [string]::IsNullOrWhiteSpace($BaseUrl)) {
+            $overrideUri = $null
+            $sessionUri = $null
+            $normOverride = $BaseUrl.Trim().TrimEnd('/')
+            if ([Uri]::TryCreate($normOverride, [UriKind]::Absolute, [ref]$overrideUri) -and
+                [Uri]::TryCreate($script:LevelApiSession.BaseUrl, [UriKind]::Absolute, [ref]$sessionUri)) {
+                $isCrossOrigin = -not (Test-SameOrigin -LeftUri $sessionUri -RightUri $overrideUri)
+            }
+            else {
+                $isCrossOrigin = $true
+            }
+        }
+        if ($Unauthenticated -or $null -eq $script:LevelApiSession -or $isCrossOrigin) {
             $reqParams['Unauthenticated'] = $true
         }
         if (-not [string]::IsNullOrWhiteSpace($BaseUrl)) {
@@ -706,6 +852,9 @@ function Invoke-LevelAutomationWebhook {
         }
         if ($AllowInsecureLoopback) {
             $reqParams['AllowInsecureLoopback'] = $true
+        }
+        if ($AllowCustomHost) {
+            $reqParams['AllowCustomHost'] = $true
         }
         return Invoke-LevelApiRequest @reqParams
     }
@@ -723,6 +872,7 @@ function Get-LevelCustomField {
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        Assert-LevelResourceId -Value $Id -ParameterName 'Id'
         return Invoke-LevelApiRequest -Method 'GET' -Path ('/custom-fields/' + [Uri]::EscapeDataString($Id))
     }
     $pagedParams = @{ Path = '/custom-fields'; Limit = $Limit }
@@ -753,6 +903,7 @@ function Update-LevelCustomField {
         [Parameter(Mandatory = $false)][Nullable[bool]]$AdminOnly
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $body = @{}
     if ($PSBoundParameters.ContainsKey('Name')) { $body['name'] = $Name }
     if ($PSBoundParameters.ContainsKey('AdminOnly') -and $null -ne $AdminOnly) { $body['admin_only'] = [bool]$AdminOnly }
@@ -772,6 +923,7 @@ function Remove-LevelCustomField {
         [Parameter(Mandatory = $true)][string]$Id
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/custom-fields/' + [Uri]::EscapeDataString($Id)
     if ($PSCmdlet.ShouldProcess("Custom field '$Id'", "DELETE $path")) {
         return Invoke-LevelApiRequest -Method 'DELETE' -Path $path
@@ -880,6 +1032,7 @@ function Get-LevelDevice {
     }
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        Assert-LevelResourceId -Value $Id -ParameterName 'Id'
         return Invoke-LevelApiRequest -Method 'GET' -Path ('/devices/' + [Uri]::EscapeDataString($Id)) -Query $q
     }
 
@@ -905,6 +1058,7 @@ function Update-LevelDevice {
         [Parameter(Mandatory = $false)][switch]$ClearGroup
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     if ($PSBoundParameters.ContainsKey('GroupId') -and $ClearGroup) {
         throw 'Cannot specify both -GroupId and -ClearGroup.'
     }
@@ -934,6 +1088,7 @@ function Remove-LevelDevice {
         [Parameter(Mandatory = $true)][string]$Id
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/devices/' + [Uri]::EscapeDataString($Id)
     if ($PSCmdlet.ShouldProcess("Device '$Id'", "DELETE $path")) {
         return Invoke-LevelApiRequest -Method 'DELETE' -Path $path
@@ -953,6 +1108,7 @@ function Get-LevelGroup {
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        Assert-LevelResourceId -Value $Id -ParameterName 'Id'
         return Invoke-LevelApiRequest -Method 'GET' -Path ('/groups/' + [Uri]::EscapeDataString($Id))
     }
 
@@ -988,6 +1144,7 @@ function Update-LevelGroup {
         [Parameter(Mandatory = $false)][switch]$RootGroup
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     if ($PSBoundParameters.ContainsKey('ParentId') -and $RootGroup) {
         throw 'Cannot specify both -ParentId and -RootGroup.'
     }
@@ -1016,6 +1173,7 @@ function Remove-LevelGroup {
         [Parameter(Mandatory = $true)][string]$Id
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/groups/' + [Uri]::EscapeDataString($Id)
     if ($PSCmdlet.ShouldProcess("Group '$Id'", "DELETE $path")) {
         return Invoke-LevelApiRequest -Method 'DELETE' -Path $path
@@ -1029,6 +1187,7 @@ function Add-LevelGroupDevice {
         [Parameter(Mandatory = $true)][string[]]$DeviceIds
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/groups/' + [Uri]::EscapeDataString($Id) + '/devices'
     if ($PSCmdlet.ShouldProcess("Assign $($DeviceIds.Count) device(s) to group '$Id'", "POST $path")) {
         return Invoke-LevelApiRequest -Method 'POST' -Path $path -Body @{ device_ids = @($DeviceIds) }
@@ -1042,6 +1201,7 @@ function Remove-LevelGroupDevice {
         [Parameter(Mandatory = $true)][string[]]$DeviceIds
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/groups/' + [Uri]::EscapeDataString($Id) + '/devices'
     if ($PSCmdlet.ShouldProcess("Remove $($DeviceIds.Count) device(s) from group '$Id'", "DELETE $path")) {
         return Invoke-LevelApiRequest -Method 'DELETE' -Path $path -Body @{ device_ids = @($DeviceIds) }
@@ -1061,6 +1221,7 @@ function Get-LevelTag {
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        Assert-LevelResourceId -Value $Id -ParameterName 'Id'
         return Invoke-LevelApiRequest -Method 'GET' -Path ('/tags/' + [Uri]::EscapeDataString($Id))
     }
 
@@ -1091,6 +1252,7 @@ function Update-LevelTag {
         [Parameter(Mandatory = $true)][string]$Name
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/tags/' + [Uri]::EscapeDataString($Id)
     if ($PSCmdlet.ShouldProcess("Tag '$Id'", "PATCH $path")) {
         return Invoke-LevelApiRequest -Method 'PATCH' -Path $path -Body @{ name = $Name }
@@ -1103,6 +1265,7 @@ function Remove-LevelTag {
         [Parameter(Mandatory = $true)][string]$Id
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/tags/' + [Uri]::EscapeDataString($Id)
     if ($PSCmdlet.ShouldProcess("Tag '$Id'", "DELETE $path")) {
         return Invoke-LevelApiRequest -Method 'DELETE' -Path $path
@@ -1116,6 +1279,7 @@ function Add-LevelTagDevice {
         [Parameter(Mandatory = $true)][string[]]$DeviceIds
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/tags/' + [Uri]::EscapeDataString($Id) + '/devices'
     if ($PSCmdlet.ShouldProcess("Tag $($DeviceIds.Count) device(s) with '$Id'", "POST $path")) {
         return Invoke-LevelApiRequest -Method 'POST' -Path $path -Body @{ device_ids = @($DeviceIds) }
@@ -1129,6 +1293,7 @@ function Remove-LevelTagDevice {
         [Parameter(Mandatory = $true)][string[]]$DeviceIds
     )
 
+    Assert-LevelResourceId -Value $Id -ParameterName 'Id'
     $path = '/tags/' + [Uri]::EscapeDataString($Id) + '/devices'
     if ($PSCmdlet.ShouldProcess("Untag $($DeviceIds.Count) device(s) from '$Id'", "DELETE $path")) {
         return Invoke-LevelApiRequest -Method 'DELETE' -Path $path -Body @{ device_ids = @($DeviceIds) }
@@ -1141,7 +1306,7 @@ function Get-LevelUpdate {
     param(
         [Parameter(Mandatory = $false)][string]$Id,
         [Parameter(Mandatory = $false)][string]$DeviceId,
-        [Parameter(Mandatory = $false)][string]$Status,
+        [Parameter(Mandatory = $false)][ValidateSet('available', 'installed')][string]$Status,
         [Parameter(Mandatory = $false)][string]$Category,
         [Parameter(Mandatory = $false)][ValidateRange(1, 100)][int]$Limit = 100,
         [Parameter(Mandatory = $false)][ValidateRange(1, 500)][int]$MaxPages = 50,
@@ -1150,6 +1315,7 @@ function Get-LevelUpdate {
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Id)) {
+        Assert-LevelResourceId -Value $Id -ParameterName 'Id'
         return Invoke-LevelApiRequest -Method 'GET' -Path ('/updates/' + [Uri]::EscapeDataString($Id))
     }
 
@@ -1188,7 +1354,7 @@ function Test-LevelWebhookSignature {
         [System.Security.SecureString]$Secret
     )
 
-    if ([string]::IsNullOrWhiteSpace($SignatureHeader) -or $Secret.Length -eq 0) {
+    if ([string]::IsNullOrWhiteSpace($SignatureHeader) -or $SignatureHeader.Length -gt 256 -or $Secret.Length -eq 0) {
         return $false
     }
 
@@ -1204,6 +1370,7 @@ function Test-LevelWebhookSignature {
     }
 
     $plainSecret = $null
+    $keyBytes = $null
     $hmac = $null
     try {
         $plainSecret = ConvertFrom-SecureStringToPlainText -SecureValue $Secret
@@ -1218,6 +1385,10 @@ function Test-LevelWebhookSignature {
     }
     finally {
         $plainSecret = $null
+        if ($null -ne $keyBytes) {
+            [Array]::Clear($keyBytes, 0, $keyBytes.Length)
+            $keyBytes = $null
+        }
         if ($null -ne $hmac) {
             $hmac.Dispose()
         }

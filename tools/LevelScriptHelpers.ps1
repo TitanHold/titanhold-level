@@ -150,6 +150,16 @@ function Invoke-WithLevelScriptLock {
     }
 
     $lockPath = Join-Path -Path $LockDirectory -ChildPath "$LockName.lock"
+    if (Test-Path -LiteralPath $lockPath) {
+        $lockItem = Get-Item -LiteralPath $lockPath -Force -ErrorAction Stop
+        if (($lockItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Lock file '$lockPath' must not be a reparse point."
+        }
+        if ($lockItem.PSIsContainer) {
+            throw "Lock file path '$lockPath' exists and is a directory."
+        }
+    }
+
     $utf8NoBom = New-Object System.Text.UTF8Encoding ($false)
     $stream = $null
 
@@ -165,10 +175,77 @@ function Invoke-WithLevelScriptLock {
             )
         }
         catch [IO.IOException] {
+            $ioEx = $_.Exception
+            $hr = [int]$ioEx.HResult
+            $win32Code = $hr -band 0xFFFF
+            $isWin32Facility = (($hr -band -65536) -eq -2147024896)
+            $isWindowsHost = ($PSVersionTable.PSEdition -eq 'Desktop' -or $env:OS -eq 'Windows_NT')
+            $isLockContention = ($isWin32Facility -and ($win32Code -in @(32, 33))) -or ((-not $isWindowsHost) -and ($win32Code -in @(11, 35)))
+            if (-not $isLockContention) {
+                throw
+            }
+
+            $ageMinutes = $null
+            $isStale = $false
+            $reason = 'Lock is actively held by another process.'
+            $existing = Get-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
+            if ($null -ne $existing) {
+                $ageMinutes = [math]::Round(([DateTime]::UtcNow - $existing.LastWriteTimeUtc).TotalMinutes, 2)
+                if ($ageMinutes -ge $StaleAfterMinute) {
+                    $isStale = $true
+                    $reason = "Lock file age (${ageMinutes}m) exceeds StaleAfterMinute (${StaleAfterMinute}m), but the handle is still held open."
+                }
+            }
+
+            # Best-effort PID inspection (expected to fail when owner holds FileShare.None).
+            try {
+                $peekStream = New-Object System.IO.FileStream (
+                    $lockPath,
+                    [IO.FileMode]::Open,
+                    [IO.FileAccess]::Read,
+                    ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+                )
+                try {
+                    $reader = New-Object System.IO.StreamReader ($peekStream, $utf8NoBom)
+                    $rawLock = $reader.ReadToEnd()
+                    if (-not [string]::IsNullOrWhiteSpace($rawLock)) {
+                        $lockMeta = $rawLock | ConvertFrom-Json -ErrorAction Stop
+                        if ($null -ne $lockMeta.PSObject.Properties['pid'] -and $null -ne $lockMeta.pid) {
+                            $ownerProc = Get-Process -Id ([int]$lockMeta.pid) -ErrorAction SilentlyContinue
+                            if ($null -eq $ownerProc) {
+                                $isStale = $true
+                                $reason = "Lock owner PID $($lockMeta.pid) is no longer running."
+                            }
+                            elseif ($null -ne $lockMeta.PSObject.Properties['process_start'] -and -not [string]::IsNullOrWhiteSpace([string]$lockMeta.process_start)) {
+                                $recordedStart = [DateTime]::Parse([string]$lockMeta.process_start, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+                                $actualStart = $ownerProc.StartTime.ToUniversalTime()
+                                if ([math]::Abs(($actualStart - $recordedStart).TotalSeconds) -gt 5) {
+                                    $isStale = $true
+                                    $reason = "Lock owner PID $($lockMeta.pid) was reused by a newer process."
+                                }
+                            }
+                        }
+                    }
+                }
+                finally {
+                    $peekStream.Dispose()
+                }
+            }
+            catch {
+                $null = $_
+            }
+
+            if ($isStale) {
+                Write-Warning "Lock '$lockPath' appears stale ($reason) Refusing to steal kernel-held lock."
+            }
+
             return [pscustomobject]@{
-                Acquired = $false
-                Result   = $null
-                LockPath = $lockPath
+                Acquired       = $false
+                Result         = $null
+                LockPath       = $lockPath
+                LockAgeMinutes = $ageMinutes
+                Stale          = $isStale
+                Reason         = $reason
             }
         }
 
