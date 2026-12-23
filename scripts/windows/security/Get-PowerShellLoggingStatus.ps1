@@ -28,7 +28,7 @@ function Get-RegValueOrNull {
     return $item.$Name
 }
 
-function Get-ConfiguredModuleNames {
+function Get-ConfiguredModuleName {
     param([string]$ModuleKeyPath)
     $namesKeyPath = Join-Path -Path $ModuleKeyPath -ChildPath 'ModuleNames'
     if (-not (Test-Path -LiteralPath $namesKeyPath)) {
@@ -58,7 +58,7 @@ try {
 
     $sbEnabled = (Get-RegValueOrNull -Path $sbPath -Name 'EnableScriptBlockLogging') -eq 1
     $modEnabled = (Get-RegValueOrNull -Path $modPath -Name 'EnableModuleLogging') -eq 1
-    $modNames = @(Get-ConfiguredModuleNames -ModuleKeyPath $modPath)
+    $modNames = @(Get-ConfiguredModuleName -ModuleKeyPath $modPath)
     $modConfigured = $modEnabled -and ($modNames.Count -gt 0)
     $modWildcard = ($modNames -contains '*')
     $trEnabled = (Get-RegValueOrNull -Path $trPath -Name 'EnableTranscripting') -eq 1
@@ -74,7 +74,7 @@ try {
 
     $coreSbEnabled = (Get-RegValueOrNull -Path $coreSbPath -Name 'EnableScriptBlockLogging') -eq 1
     $coreModEnabled = (Get-RegValueOrNull -Path $coreModPath -Name 'EnableModuleLogging') -eq 1
-    $coreModNames = @(Get-ConfiguredModuleNames -ModuleKeyPath $coreModPath)
+    $coreModNames = @(Get-ConfiguredModuleName -ModuleKeyPath $coreModPath)
     $coreTrEnabled = (Get-RegValueOrNull -Path $coreTrPath -Name 'EnableTranscripting') -eq 1
     $coreTrOutDirSet = (-not [string]::IsNullOrWhiteSpace([string](Get-RegValueOrNull -Path $coreTrPath -Name 'OutputDirectory')))
 

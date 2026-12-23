@@ -16,7 +16,7 @@
   "variables": [],
   "exit_codes": {
     "0": "All detected physical disks report Healthy",
-    "1": "One or more disks report Warning/Unhealthy or query failed"
+    "1": "One or more disks report Warning/Unhealthy, zero disks detected (unknown), or query failed"
   },
   "tags": ["diagnostics", "storage", "smart", "disk-health"],
   "references": ["https://level.io/library/scripts/script-windows-monitor-check-smart-disk"],

@@ -38,7 +38,7 @@ foreach ($file in $psFiles) {
 Write-Output "AST parsed $($psFiles.Count) PowerShell file(s)."
 
 # 2. Import LevelRmm module and verify offline functions
-$modulePath = Join-Path -Path $repoRoot -ChildPath 'api\LevelRmm\LevelRmm.psd1'
+$modulePath = [IO.Path]::Combine($repoRoot, 'api', 'LevelRmm', 'LevelRmm.psd1')
 Import-Module -Name $modulePath -Force
 
 function ConvertTo-TestSecureString {
@@ -335,7 +335,7 @@ finally {
 Write-Output "LevelRmm offline unit checks completed ($($exported.Count) functions exported)."
 
 # 2b. Verify clean-room LevelScriptHelpers (Tag-Gate + Lockfile)
-. (Join-Path -Path $repoRoot -ChildPath 'tools\LevelScriptHelpers.ps1')
+. ([IO.Path]::Combine($repoRoot, 'tools', 'LevelScriptHelpers.ps1'))
 
 if ((Resolve-LevelTagGate -DeviceTag @()).Action -ne 'skip') {
     $failures.Add('Resolve-LevelTagGate unverified default did not return skip.')
@@ -400,7 +400,7 @@ function Invoke-SmokeScript {
         [Parameter(Mandatory = $true)][int]$ExpectedExit
     )
 
-    $fullPath = Join-Path -Path $repoRoot -ChildPath $RelativePath
+    $fullPath = [IO.Path]::Combine([string[]]@(@($repoRoot) + @($RelativePath -split '[\\/]')))
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
@@ -418,28 +418,28 @@ function Invoke-SmokeScript {
     return [pscustomobject]@{ ExitCode = $code; Output = $text }
 }
 
-$acronymCheck = Invoke-SmokeScript -RelativePath 'tools\New-LevelScript.ps1' -ScriptArgs @('-Name', 'Get-RDPStatus', '-Category', 'diagnostics', '-Description', 'Checks RDP status cleanly.', '-DryRun') -ExpectedExit 0
+$acronymCheck = Invoke-SmokeScript -RelativePath 'tools/New-LevelScript.ps1' -ScriptArgs @('-Name', 'Get-RDPStatus', '-Category', 'diagnostics', '-Description', 'Checks RDP status cleanly.', '-DryRun') -ExpectedExit 0
 if ($acronymCheck.Output -notmatch '"id"\s*:\s*"get-rdp-status"') {
     $failures.Add("New-LevelScript acronym slug check failed: $($acronymCheck.Output)")
 }
-$null = Invoke-SmokeScript -RelativePath 'tools\New-LevelScript.ps1' -ScriptArgs @('-Name', 'Frob-Thing', '-Category', 'diagnostics', '-Description', 'Invalid verb test check.', '-DryRun') -ExpectedExit 1
+$null = Invoke-SmokeScript -RelativePath 'tools/New-LevelScript.ps1' -ScriptArgs @('-Name', 'Frob-Thing', '-Category', 'diagnostics', '-Description', 'Invalid verb test check.', '-DryRun') -ExpectedExit 1
 
-$null = Invoke-SmokeScript -RelativePath 'scripts\windows\remediation\Invoke-WakeOnLan.ps1' -ScriptArgs @('-MacAddress', 'AA:BB:CC:DD:EE:FF', '-TargetCidr', '192.168.1.0/24', '-DryRun') -ExpectedExit 0
-$null = Invoke-SmokeScript -RelativePath 'scripts\windows\remediation\Invoke-WakeOnLan.ps1' -ScriptArgs @('-MacAddress', ':::AA--BB..CC  DDEEFF---', '-TargetCidr', '192.168.1.0/24', '-DryRun') -ExpectedExit 1
-$null = Invoke-SmokeScript -RelativePath 'scripts\windows\remediation\Invoke-WakeOnLan.ps1' -ScriptArgs @('-MacAddress', 'AA:BB:CC:DD:EE:FF', '-TargetCidr', '192.168.1.10/32', '-DryRun') -ExpectedExit 1
-$null = Invoke-SmokeScript -RelativePath 'scripts\windows\remediation\Repair-WindowsService.ps1' -ScriptArgs @('-ServiceName', 'Level', '-DryRun') -ExpectedExit 1
-$wingetBad = Invoke-SmokeScript -RelativePath 'scripts\windows\software\Test-WingetPackage.ps1' -ScriptArgs @('-PackageId', '--help') -ExpectedExit 1
+$null = Invoke-SmokeScript -RelativePath 'scripts/windows/remediation/Invoke-WakeOnLan.ps1' -ScriptArgs @('-MacAddress', 'AA:BB:CC:DD:EE:FF', '-TargetCidr', '192.168.1.0/24', '-DryRun') -ExpectedExit 0
+$null = Invoke-SmokeScript -RelativePath 'scripts/windows/remediation/Invoke-WakeOnLan.ps1' -ScriptArgs @('-MacAddress', ':::AA--BB..CC  DDEEFF---', '-TargetCidr', '192.168.1.0/24', '-DryRun') -ExpectedExit 1
+$null = Invoke-SmokeScript -RelativePath 'scripts/windows/remediation/Invoke-WakeOnLan.ps1' -ScriptArgs @('-MacAddress', 'AA:BB:CC:DD:EE:FF', '-TargetCidr', '192.168.1.10/32', '-DryRun') -ExpectedExit 1
+$null = Invoke-SmokeScript -RelativePath 'scripts/windows/remediation/Repair-WindowsService.ps1' -ScriptArgs @('-ServiceName', 'Level', '-DryRun') -ExpectedExit 1
+$wingetBad = Invoke-SmokeScript -RelativePath 'scripts/windows/software/Test-WingetPackage.ps1' -ScriptArgs @('-PackageId', '--help') -ExpectedExit 1
 if ($wingetBad.Output -notmatch 'Invalid PackageId format') {
     $failures.Add("Test-WingetPackage '--help' did not fail PackageId validation: $($wingetBad.Output)")
 }
 
 foreach ($dryScript in @(
-        'scripts\windows\maintenance\Invoke-TempCleanup.ps1',
-        'scripts\windows\maintenance\Clear-StaleUserProfile.ps1',
-        'scripts\windows\remediation\Reset-WindowsUpdate.ps1',
-        'scripts\windows\maintenance\Set-ScheduledReboot.ps1',
-        'scripts\windows\security\Set-WindowsLapsConfig.ps1',
-        'scripts\windows\maintenance\Set-AlwaysOnPowerPolicy.ps1'
+        'scripts/windows/maintenance/Invoke-TempCleanup.ps1',
+        'scripts/windows/maintenance/Clear-StaleUserProfile.ps1',
+        'scripts/windows/remediation/Reset-WindowsUpdate.ps1',
+        'scripts/windows/maintenance/Set-ScheduledReboot.ps1',
+        'scripts/windows/security/Set-WindowsLapsConfig.ps1',
+        'scripts/windows/maintenance/Set-AlwaysOnPowerPolicy.ps1'
     )) {
     $res = Invoke-SmokeScript -RelativePath $dryScript -ScriptArgs @('-DryRun') -ExpectedExit 0
     try {

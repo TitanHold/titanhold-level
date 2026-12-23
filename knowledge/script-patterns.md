@@ -29,10 +29,10 @@ See [blueprints/custom-fields/tag-gate-schema.json](../blueprints/custom-fields/
 
 Prevents two overlapping runs of the same Level.io automation from colliding on an endpoint (e.g., patching or WinGet upgrades):
 
-- Creates/opens an exclusive lockfile using `[IO.FileMode]::OpenOrCreate`, `[IO.FileShare]::None`, and `[IO.FileOptions]::DeleteOnClose` under `%WINDIR%\System32\config\systemprofile\AppData\Local\LevelRmm\locks\` by default (so the OS kernel releases and unlinks the lock automatically if the owning process exits or crashes).
-- Verifies neither the lock directory nor an existing lockfile path is a reparse point or wrong file type.
+- Creates/opens an exclusive lockfile using `[IO.FileMode]::OpenOrCreate`, `[IO.FileShare]::None`, and `[IO.FileOptions]::DeleteOnClose` under `%WINDIR%\System32\config\systemprofile\AppData\Local\LevelRmm\locks\` by default (built cross-platform via `[IO.Path]::Combine`; the OS kernel releases and unlinks the lock automatically if the owning process exits or crashes).
+- Verifies neither the lock directory nor an existing lockfile path is a reparse point (including dangling symlinks/junctions via `Get-Item -Force`) or wrong file type.
 - Stores the owning `pid`, `process_start`, `lock_name`, `stale_after_minute`, and UTC `started` timestamp as JSON.
-- On `[IO.IOException]`, inspects `HResult` so only lock/sharing contention (`ERROR_SHARING_VIOLATION` / `ERROR_LOCK_VIOLATION` on Windows; `EAGAIN` / `EWOULDBLOCK` on Unix) returns `Acquired = $false`; unrelated IO errors (disk full, ACL failure, invalid path) are rethrown.
+- Catches constructor errors, unwraps `InnerException` (because `New-Object` wraps `[IO.IOException]` in `MethodInvocationException`), and inspects `IOException.HResult` so only lock/sharing contention (`ERROR_SHARING_VIOLATION` / `ERROR_LOCK_VIOLATION` on Windows; `EAGAIN` / `EWOULDBLOCK` on Unix) returns `Acquired = $false`; non-IO or unrelated IO errors (disk full, ACL failure, invalid path) are rethrown.
 - Checks lock age against `StaleAfterMinute` (default `30`) and performs a best-effort PID/start-time check when readable, reporting `LockAgeMinutes`, `Stale`, and `Reason` (with `Write-Warning`) while refusing to steal a kernel-held `FileShare.None` lock.
 - Always disposes the stream handle in `finally` (triggering atomic `DeleteOnClose` cleanup).
 

@@ -138,6 +138,12 @@ try {
     if ($cleanAdmin -ne '') {
         $null = New-ItemProperty -Path $policyPath -Name 'AdministratorAccountName' -PropertyType String -Value $cleanAdmin -Force
     }
+    else {
+        $existingAdminVal = Get-PolicyValue -Path $policyPath -Name 'AdministratorAccountName'
+        if ($null -ne $existingAdminVal) {
+            Remove-ItemProperty -LiteralPath $policyPath -Name 'AdministratorAccountName' -ErrorAction Stop
+        }
+    }
 
     $policyProcessed = $false
     if (Get-Command -Name 'Invoke-LapsPolicyProcessing' -ErrorAction SilentlyContinue) {

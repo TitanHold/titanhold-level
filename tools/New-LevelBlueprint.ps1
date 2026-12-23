@@ -46,7 +46,7 @@ try {
         'monitor_policy' { 'monitors' }
         'custom_fields' { 'custom-fields' }
     }
-    $targetDir = Join-Path -Path $repoRoot -ChildPath "blueprints\$subDir"
+    $targetDir = [IO.Path]::Combine($repoRoot, 'blueprints', $subDir)
     $targetPath = Join-Path -Path $targetDir -ChildPath "$Id.json"
     $relPath = "blueprints/$subDir/$Id.json"
     $today = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')

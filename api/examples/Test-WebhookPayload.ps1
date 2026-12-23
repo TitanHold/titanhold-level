@@ -40,7 +40,7 @@ try {
     }
 
     $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-    Import-Module -Name (Join-Path -Path $repoRoot -ChildPath 'api\LevelRmm\LevelRmm.psd1') -Force
+    Import-Module -Name ([IO.Path]::Combine($repoRoot, 'api', 'LevelRmm', 'LevelRmm.psd1')) -Force
 
     $resolvedPayloadPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PayloadPath)
     $rawBytes = [IO.File]::ReadAllBytes($resolvedPayloadPath)

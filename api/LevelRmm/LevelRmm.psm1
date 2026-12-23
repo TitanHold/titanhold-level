@@ -138,7 +138,7 @@ function Protect-LevelErrorText {
     return $safe
 }
 
-function Set-LevelTlsPolicy {
+function Initialize-LevelTlsPolicy {
     if ($PSVersionTable.PSEdition -eq 'Desktop') {
         $currentProto = [int][System.Net.ServicePointManager]::SecurityProtocol
         if ($currentProto -ne 0) {
@@ -297,7 +297,7 @@ function Connect-LevelApi {
         throw 'API key must not be empty.'
     }
 
-    Set-LevelTlsPolicy
+    Initialize-LevelTlsPolicy
 
     $script:LevelApiSession = [pscustomobject]@{
         BaseUrl      = $normalizedUrl
@@ -414,7 +414,7 @@ function Invoke-LevelApiRequest {
             $safeCandidate = Protect-LevelErrorText -Text $candidateUrl
             throw "Invalid BaseUrl '$safeCandidate'. Level.io API base URL must target https://api.level.io without UserInfo/query/fragment (custom HTTPS hosts require -AllowCustomHost / LEVEL_API_ALLOW_CUSTOM_HOST=1; http:// loopback requires -AllowInsecureLoopback / LEVEL_API_ALLOW_INSECURE_LOOPBACK=1)."
         }
-        Set-LevelTlsPolicy
+        Initialize-LevelTlsPolicy
         $normalizedUrl
     }
     else {
@@ -637,6 +637,10 @@ function Get-LevelPagedList {
         }
 
         $edgeItem = if ($useBackward) { $dataItems[0] } else { $dataItems[$dataItems.Count - 1] }
+        if ($null -eq $edgeItem) {
+            $stoppedEarlyWithMore = $true
+            break
+        }
         $idProp = $edgeItem.PSObject.Properties['id']
         if ($null -eq $idProp -or [string]::IsNullOrWhiteSpace([string]$idProp.Value)) {
             $stoppedEarlyWithMore = $true

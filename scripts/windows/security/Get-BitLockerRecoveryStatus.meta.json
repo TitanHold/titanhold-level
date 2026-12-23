@@ -15,8 +15,8 @@
   "output_format": "json",
   "variables": [],
   "exit_codes": {
-    "0": "OS volume protected with a RecoveryPassword protector",
-    "1": "OS volume unprotected, missing RecoveryPassword protector, or access denied",
+    "0": "OS volume protected, FullyEncrypted (100%), with a RecoveryPassword protector",
+    "1": "OS volume unprotected, not fully encrypted (100%), missing RecoveryPassword protector, or access denied",
     "2": "BitLocker PowerShell cmdlets unavailable"
   },
   "tags": ["security", "bitlocker", "encryption", "audit"],

@@ -44,7 +44,7 @@ function ConvertTo-UInt32Ipv4 {
     [uint32]$result = 0
     foreach ($part in $parts) {
         $octet = 0
-        if (-not [int]::TryParse($part, [ref]$octet) -or $octet -lt 0 -or $octet -gt 255) {
+        if (-not [int]::TryParse($part, [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$octet) -or $octet -lt 0 -or $octet -gt 255) {
             throw "Invalid IPv4 octet '$part' in '$Address'."
         }
         $result = ($result -shl 8) -bor [uint32]$octet
@@ -76,7 +76,7 @@ function Get-SubnetBroadcast {
     }
 
     $prefixLen = 0
-    if (-not [int]::TryParse($parts[1], [ref]$prefixLen) -or $prefixLen -lt 1 -or $prefixLen -gt 30) {
+    if (-not [int]::TryParse($parts[1], [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$prefixLen) -or $prefixLen -lt 1 -or $prefixLen -gt 30) {
         throw "Invalid CIDR prefix length '$($parts[1])'. Expected 1..30."
     }
 

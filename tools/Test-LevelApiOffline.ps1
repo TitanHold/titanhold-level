@@ -14,7 +14,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Path $PSScriptRoot -Parent
-$modulePath = Join-Path -Path $repoRoot -ChildPath 'api\LevelRmm\LevelRmm.psd1'
+$modulePath = [IO.Path]::Combine($repoRoot, 'api', 'LevelRmm', 'LevelRmm.psd1')
 $mockScript = Join-Path -Path $PSScriptRoot -ChildPath 'mock_level_api.py'
 
 $mockRwKey = 'your_mock_rw_key'
@@ -99,7 +99,7 @@ function Invoke-ExampleScript {
     )
 
     $psExe = (Get-Process -Id $PID).Path
-    $fullPath = Join-Path -Path $repoRoot -ChildPath $RelativePath
+    $fullPath = [IO.Path]::Combine([string[]]@(@($repoRoot) + @($RelativePath -split '[\\/]')))
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
@@ -340,37 +340,37 @@ try {
     $env:LEVEL_API_ALLOW_INSECURE_LOOPBACK = '1'
 
     $exportOut = Join-Path -Path $tmpDir -ChildPath 'devices-export.json'
-    $null = Invoke-ExampleScript -RelativePath 'api\examples\Export-DeviceInventory.ps1' -ScriptArgs @('-Format', 'json', '-OutputPath', $exportOut) -ExpectedExit 0
+    $null = Invoke-ExampleScript -RelativePath 'api/examples/Export-DeviceInventory.ps1' -ScriptArgs @('-Format', 'json', '-OutputPath', $exportOut) -ExpectedExit 0
     $exportedJson = Get-Content -LiteralPath $exportOut -Raw -Encoding UTF8 | ConvertFrom-Json
     Test-Assertion -Condition (@($exportedJson).Count -eq 3) -Message 'Export-DeviceInventory.ps1 did not export 3 devices.'
 
-    $staleRun = Invoke-ExampleScript -RelativePath 'api\examples\Get-StaleDevicesReport.ps1' -ScriptArgs @('-DaysStale', '30', '-Format', 'json') -ExpectedExit 0
+    $staleRun = Invoke-ExampleScript -RelativePath 'api/examples/Get-StaleDevicesReport.ps1' -ScriptArgs @('-DaysStale', '30', '-Format', 'json') -ExpectedExit 0
     Test-Assertion -Condition ($staleRun.Output -match 'Found 1 stale device') -Message "Get-StaleDevicesReport.ps1 output unexpected: $($staleRun.Output)"
 
-    $alertsRun = Invoke-ExampleScript -RelativePath 'api\examples\Get-OpenAlertsReport.ps1' -ScriptArgs @('-Format', 'json') -ExpectedExit 0
+    $alertsRun = Invoke-ExampleScript -RelativePath 'api/examples/Get-OpenAlertsReport.ps1' -ScriptArgs @('-Format', 'json') -ExpectedExit 0
     $alertsJson = $alertsRun.Output | ConvertFrom-Json
     Test-Assertion -Condition (@($alertsJson).Count -eq 1 -and @($alertsJson)[0].id -eq 'alt_001' -and @($alertsJson)[0].is_resolved -eq $false) -Message 'Get-OpenAlertsReport.ps1 did not return 1 active alert (alt_001).'
 
-    $updatesRun = Invoke-ExampleScript -RelativePath 'api\examples\Get-PendingUpdatesReport.ps1' -ScriptArgs @('-Status', 'available', '-Format', 'json') -ExpectedExit 0
+    $updatesRun = Invoke-ExampleScript -RelativePath 'api/examples/Get-PendingUpdatesReport.ps1' -ScriptArgs @('-Status', 'available', '-Format', 'json') -ExpectedExit 0
     $updatesJson = $updatesRun.Output | ConvertFrom-Json
     Test-Assertion -Condition (@($updatesJson).Count -eq 1) -Message 'Get-PendingUpdatesReport.ps1 did not return 1 available update.'
 
-    $actRun = Invoke-ExampleScript -RelativePath 'api\examples\Get-ActivityAuditReport.ps1' -ScriptArgs @('-Category', 'device', '-Format', 'json') -ExpectedExit 0
+    $actRun = Invoke-ExampleScript -RelativePath 'api/examples/Get-ActivityAuditReport.ps1' -ScriptArgs @('-Category', 'device', '-Format', 'json') -ExpectedExit 0
     $actJson = $actRun.Output | ConvertFrom-Json
     Test-Assertion -Condition (@($actJson).Count -eq 1) -Message 'Get-ActivityAuditReport.ps1 did not return 1 device activity.'
 
     $sampleWh = Invoke-MockControl -RootUrl $rootUrl -Method 'GET' -Path '/_mock/sample-webhook'
     $whPayloadPath = Join-Path -Path $tmpDir -ChildPath 'sample-webhook.json'
     [IO.File]::WriteAllText($whPayloadPath, [string]$sampleWh.payload, (New-Object System.Text.UTF8Encoding ($false)))
-    $null = Invoke-ExampleScript -RelativePath 'api\examples\Test-WebhookPayload.ps1' -ScriptArgs @('-PayloadPath', $whPayloadPath, '-SignatureHeader', [string]$sampleWh.signature_header) -ExpectedExit 0
-    $null = Invoke-ExampleScript -RelativePath 'api\examples\Test-WebhookPayload.ps1' -ScriptArgs @('-PayloadPath', $whPayloadPath, '-SignatureHeader', 'sha256=0000000000000000000000000000000000000000000000000000000000000000') -ExpectedExit 1
+    $null = Invoke-ExampleScript -RelativePath 'api/examples/Test-WebhookPayload.ps1' -ScriptArgs @('-PayloadPath', $whPayloadPath, '-SignatureHeader', [string]$sampleWh.signature_header) -ExpectedExit 0
+    $null = Invoke-ExampleScript -RelativePath 'api/examples/Test-WebhookPayload.ps1' -ScriptArgs @('-PayloadPath', $whPayloadPath, '-SignatureHeader', 'sha256=0000000000000000000000000000000000000000000000000000000000000000') -ExpectedExit 1
 
     # Verify empty-result JSON array serialization ('[]') on Export-DeviceInventory.ps1
     foreach ($d in @(Get-LevelDevice)) {
         $null = Remove-LevelDevice -Id $d.id -Confirm:$false
     }
     $emptyOut = Join-Path -Path $tmpDir -ChildPath 'devices-empty.json'
-    $null = Invoke-ExampleScript -RelativePath 'api\examples\Export-DeviceInventory.ps1' -ScriptArgs @('-Format', 'json', '-OutputPath', $emptyOut) -ExpectedExit 0
+    $null = Invoke-ExampleScript -RelativePath 'api/examples/Export-DeviceInventory.ps1' -ScriptArgs @('-Format', 'json', '-OutputPath', $emptyOut) -ExpectedExit 0
     $emptyText = ([IO.File]::ReadAllText($emptyOut, [Text.Encoding]::UTF8)).Trim()
     Test-Assertion -Condition ($emptyText -eq '[]') -Message "Export-DeviceInventory.ps1 empty result wrote '$emptyText' instead of '[]'."
 

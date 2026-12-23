@@ -64,7 +64,7 @@ try {
     }
 
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
-    $targetDir = Join-Path -Path $repoRoot -ChildPath "scripts\windows\$Category"
+    $targetDir = [IO.Path]::Combine($repoRoot, 'scripts', 'windows', $Category)
     $ps1Path = Join-Path -Path $targetDir -ChildPath "$Name.ps1"
     $metaPath = Join-Path -Path $targetDir -ChildPath "$Name.meta.json"
     $relPs1 = "scripts/windows/$Category/$Name.ps1"
@@ -90,7 +90,7 @@ try {
         $null = New-Item -ItemType Directory -Path $targetDir -Force
     }
 
-    $tplPs1 = [IO.File]::ReadAllText((Join-Path -Path $repoRoot -ChildPath 'scripts\_templates\template.ps1'), [Text.Encoding]::UTF8)
+    $tplPs1 = [IO.File]::ReadAllText([IO.Path]::Combine($repoRoot, 'scripts', '_templates', 'template.ps1'), [Text.Encoding]::UTF8)
     $metaObj = [ordered]@{
         id                       = $slugId
         name                     = ($Name -replace '-', ' ')

@@ -129,15 +129,15 @@ function Invoke-WithLevelScriptLock {
         [scriptblock]$ScriptBlock,
 
         [Parameter(Mandatory = $false)]
-        [string]$LockDirectory = (Join-Path -Path $env:WINDIR -ChildPath 'System32\config\systemprofile\AppData\Local\LevelRmm\locks'),
+        [string]$LockDirectory = ([IO.Path]::Combine([string[]]@($env:WINDIR, 'System32', 'config', 'systemprofile', 'AppData', 'Local', 'LevelRmm', 'locks'))),
 
         [Parameter(Mandatory = $false)]
         [ValidateRange(1, 1440)]
         [int]$StaleAfterMinute = 30
     )
 
-    if (Test-Path -LiteralPath $LockDirectory) {
-        $dirItem = Get-Item -LiteralPath $LockDirectory -Force -ErrorAction Stop
+    $dirItem = Get-Item -LiteralPath $LockDirectory -Force -ErrorAction SilentlyContinue
+    if ($null -ne $dirItem) {
         if (($dirItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             throw "Lock directory '$LockDirectory' must not be a reparse point."
         }
@@ -150,8 +150,8 @@ function Invoke-WithLevelScriptLock {
     }
 
     $lockPath = Join-Path -Path $LockDirectory -ChildPath "$LockName.lock"
-    if (Test-Path -LiteralPath $lockPath) {
-        $lockItem = Get-Item -LiteralPath $lockPath -Force -ErrorAction Stop
+    $lockItem = Get-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
+    if ($null -ne $lockItem) {
         if (($lockItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             throw "Lock file '$lockPath' must not be a reparse point."
         }
@@ -174,12 +174,18 @@ function Invoke-WithLevelScriptLock {
                 [IO.FileOptions]::DeleteOnClose
             )
         }
-        catch [IO.IOException] {
+        catch {
             $ioEx = $_.Exception
+            while ($null -ne $ioEx -and -not ($ioEx -is [IO.IOException])) {
+                $ioEx = $ioEx.InnerException
+            }
+            if ($null -eq $ioEx) {
+                throw
+            }
             $hr = [int]$ioEx.HResult
             $win32Code = $hr -band 0xFFFF
             $isWin32Facility = (($hr -band -65536) -eq -2147024896)
-            $isWindowsHost = ($PSVersionTable.PSEdition -eq 'Desktop' -or $env:OS -eq 'Windows_NT')
+            $isWindowsHost = ($PSVersionTable.PSEdition -eq 'Desktop' -or [string]$env:OS -eq 'Windows_NT')
             $isLockContention = ($isWin32Facility -and ($win32Code -in @(32, 33))) -or ((-not $isWindowsHost) -and ($win32Code -in @(11, 35)))
             if (-not $isLockContention) {
                 throw
