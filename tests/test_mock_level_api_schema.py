@@ -1,4 +1,9 @@
-"""Validate tools/mock_level_api.py payloads against api/schema/level-v2-rest-api.json."""
+"""Validate tools/mock_level_api.py payloads against Level.io API v2 contract schemas.
+
+Uses locally fetched api/schema/level-v2-rest-api.json when present (via
+api/schema/Update-OpenApiSpec.ps1), and falls back to a minimal synthetic
+contract schema fixture so offline tests pass without vendoring vendor specs.
+"""
 
 from __future__ import annotations
 
@@ -85,12 +90,118 @@ def validate_against_schema(
             validate_against_schema(spec, item, resolved["items"], f"{path}[{idx}]")
 
 
+LOCAL_SPEC_PATH = ROOT / "api" / "schema" / "level-v2-rest-api.json"
+
+# Minimal original synthetic contract fixture used when the gitignored vendor
+# OpenAPI spec has not been fetched locally via api/schema/Update-OpenApiSpec.ps1.
+SYNTHETIC_CONTRACT_SCHEMA: dict[str, Any] = {
+    "components": {
+        "schemas": {
+            "alert": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "device_id",
+                    "device_hostname",
+                    "name",
+                    "severity",
+                    "is_resolved",
+                    "started_at",
+                ],
+                "properties": {
+                    "id": {"type": "string"},
+                    "device_id": {"type": "string"},
+                    "device_hostname": {"type": "string"},
+                    "name": {"type": "string"},
+                    "description": {"type": ["string", "null"]},
+                    "payload": {"type": ["string", "null"]},
+                    "severity": {"type": "string", "enum": ["info", "warning", "critical"]},
+                    "is_resolved": {"type": "boolean"},
+                    "started_at": {"type": "string"},
+                    "resolved_at": {"type": ["string", "null"]},
+                },
+            },
+            "update": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "device_id",
+                    "device_hostname",
+                    "name",
+                    "category",
+                    "is_available",
+                ],
+                "properties": {
+                    "id": {"type": "string"},
+                    "device_id": {"type": "string"},
+                    "device_hostname": {"type": "string"},
+                    "name": {"type": "string"},
+                    "description": {"type": ["string", "null"]},
+                    "category": {"type": "string"},
+                    "version": {"type": ["string", "null"]},
+                    "size": {"type": ["integer", "null"]},
+                    "kb_ids": {"type": "array", "items": {"type": "string"}},
+                    "is_available": {"type": "boolean"},
+                    "error": {"type": ["string", "null"]},
+                    "published_on": {"type": ["string", "null"]},
+                    "installed_on": {"type": ["string", "null"]},
+                },
+            },
+            "automation_webhook": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "automation_id",
+                    "automation_name",
+                    "url",
+                    "requires_authorization_header",
+                    "parameters",
+                ],
+                "properties": {
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "automation_id": {"type": "string"},
+                    "automation_name": {"type": "string"},
+                    "automation_description": {"type": ["string", "null"]},
+                    "group_id": {"type": ["string", "null"]},
+                    "group_name": {"type": ["string", "null"]},
+                    "url": {"type": "string"},
+                    "requires_authorization_header": {"type": "boolean"},
+                    "parameters": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+            "tag": {
+                "type": "object",
+                "required": ["id", "name", "device_count"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "device_count": {"type": "integer"},
+                },
+            },
+            "alert_webhook_event": {
+                "type": "object",
+                "required": ["event_type", "event_id", "occurred_at", "data"],
+                "properties": {
+                    "event_type": {"type": "string", "enum": ["alert_active", "alert_resolved"]},
+                    "event_id": {"type": "string"},
+                    "occurred_at": {"type": "string"},
+                    "data": {"$ref": "#/components/schemas/alert"},
+                },
+            },
+        }
+    }
+}
+
+
 class TestMockLevelApiSchema(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.spec = json.loads(
-            (ROOT / "api" / "schema" / "level-v2-rest-api.json").read_text(encoding="utf-8")
-        )
+        if LOCAL_SPEC_PATH.is_file():
+            cls.spec = json.loads(LOCAL_SPEC_PATH.read_text(encoding="utf-8"))
+        else:
+            cls.spec = SYNTHETIC_CONTRACT_SCHEMA
         cls.state = mock_level_api.MockLevelState(
             mock_level_api.DEFAULT_RW_KEY,
             mock_level_api.DEFAULT_RO_KEY,
