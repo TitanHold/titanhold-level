@@ -33,15 +33,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File api\examples\Test-Webhoo
 
 Never parse and re-serialize JSON before computing HMAC-SHA256.
 
-## 3. Refreshing the OpenAPI v2 Spec
+## 3. Fetching / Refreshing the OpenAPI v2 Spec
 
-Pull and compare Level.io's official OpenAPI v2 JSON:
+Level.io's proprietary OpenAPI v2 JSON is not vendored in this repository. Download a local gitignored copy (`api/schema/level-v2-rest-api.json`, normalized to LF, BOM-free UTF-8) directly from Level.io:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File api\schema\Update-OpenApiSpec.ps1 -CheckOnly
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File api\schema\Update-OpenApiSpec.ps1
 ```
 
-Drop `-CheckOnly` to update `api/schema/level-v2-rest-api.json` cleanly (LF, BOM-free UTF-8).
+Once downloaded locally, pass `-CheckOnly` to compare upstream drift against your local copy without overwriting it.
 
 ## 4. Creating a Declarative Blueprint
 

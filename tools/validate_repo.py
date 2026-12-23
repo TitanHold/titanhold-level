@@ -709,8 +709,6 @@ def validate_markdown_links(files: list[Path], errors: list[str]) -> None:
         if path.suffix.lower() != ".md":
             continue
         rel = path.relative_to(ROOT).as_posix()
-        if rel.startswith("audits/") and rel != "audits/README.md":
-            continue
         text = path.read_text(encoding="utf-8")
         cleaned = inline_re.sub("", fence_re.sub("", text))
 

@@ -1,6 +1,6 @@
 # Level.io RMM Repository Rules (`AGENTS.md`)
 
-This is a **private internal operations repository** containing Level.io RMM endpoint scripts, REST API v2 tooling, declarative blueprints, knowledge base docs, and Antigravity workflow skills.
+This is an open-source TitanHold.ca toolkit and Antigravity plugin repository containing Level.io RMM endpoint scripts, REST API v2 tooling, declarative blueprints, knowledge base docs, and Antigravity workflow skills.
 
 ## Repository Layout
 

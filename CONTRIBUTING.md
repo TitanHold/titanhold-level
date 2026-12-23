@@ -4,7 +4,7 @@ Human-facing counterpart to [AGENTS.md](./AGENTS.md). All contributors — human
 
 ## Repository Notes
 
-- **Private internal operations repository**: Do not commit secrets, API keys, webhook secrets, tenant IDs, live agent `--key` values, enrollment URLs, client hostnames, or exported CSVs/JSONs.
+- **Public repository hygiene**: Never commit secrets, API keys, webhook secrets, tenant IDs, live agent `--key` values, enrollment URLs, client hostnames, or exported CSVs/JSONs.
 - **Git SHA-256 object format**: This repository uses **SHA-256** (`64`-character commit IDs). Use Git 2.30+ (2.41+ recommended). Do not write scripts/hooks assuming 40-character SHA-1 commit hashes.
 - **Encoding & line endings**: BOM-free UTF-8 and LF (`\n`) endings on all text files.
 

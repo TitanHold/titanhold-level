@@ -459,7 +459,7 @@ if ($null -ne $analyzer) {
     $findings = @()
     $analyzedCount = 0
     foreach ($file in $psFiles) {
-        if ($file.Name -eq 'PSScriptAnalyzerSettings.psd1' -or $file.FullName -match '[\\/]audits[\\/]') {
+        if ($file.Name -eq 'PSScriptAnalyzerSettings.psd1') {
             continue
         }
         $analyzedCount++

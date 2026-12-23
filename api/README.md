@@ -31,11 +31,15 @@ Generated exports go to `exports/`, which is gitignored.
 - `Get-ActivityAuditReport.ps1` — Queries `/v2/activities` audit trail.
 - `Test-WebhookPayload.ps1` — Verifies a raw payload file against `X-Level-Signature` using `LEVEL_WEBHOOK_SECRET`.
 
-## Refreshing the OpenAPI Spec
+## Fetching / Refreshing the OpenAPI Spec
+
+Level.io's proprietary OpenAPI v2 JSON is not vendored in this repository (see [api/schema/README.md](./schema/README.md)). Fetch a local gitignored copy (`api/schema/level-v2-rest-api.json`) directly from Level.io:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\api\schema\Update-OpenApiSpec.ps1 -CheckOnly
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\api\schema\Update-OpenApiSpec.ps1
 ```
+
+Once fetched locally, pass `-CheckOnly` to check for upstream drift without overwriting the file.
 
 ## Important Details
 
@@ -44,7 +48,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\api\schema\Update-Open
 - `Get-LevelPagedList` uses cursor pagination (`limit` ≤ 100, `starting_after`, `has_more`).
 - `Invoke-LevelApiRequest` retries `429` and transient `5xx` errors with exponential backoff (respecting `Retry-After`).
 - `Test-LevelWebhookSignature` verifies `X-Level-Signature` (`sha256=<lowercase hex>`) over raw bytes using constant-time comparison compatible with PowerShell 5.1 and 7+.
-- Module `v0.3.1` covers all `21` paths (`36` operations) in the official OpenAPI v2 spec (`api/schema/level-v2-rest-api.json`). All mutating cmdlets support `-WhatIf` / `-Confirm`.
+- Module `v0.3.1` covers all `21` paths (`36` operations) in Level.io's official OpenAPI v2 specification (fetch locally via `api/schema/Update-OpenApiSpec.ps1`). All mutating cmdlets support `-WhatIf` / `-Confirm`.
 - See [knowledge/api-and-webhooks.md](../knowledge/api-and-webhooks.md) for the full endpoint matrix and webhook docs.
 
 ## Offline Testing (Dummy Loopback API v2 Server)

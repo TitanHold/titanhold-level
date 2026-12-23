@@ -10,7 +10,7 @@
   "homepage": "https://titanhold.ca",
   "repository": {
     "type": "git",
-    "url": "https://github.com/adpaolucci/titanhold-level"
+    "url": "https://github.com/TitanHold/titanhold-level"
   },
   "suggestedPrompts": [
     "Scaffold a new PowerShell 5.1 & 7+ compatible Level.io endpoint script and .meta.json",
