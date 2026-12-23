@@ -59,7 +59,7 @@ BLUEPRINT_REQUIRED = {
 }
 BLUEPRINT_ALLOWED = BLUEPRINT_REQUIRED | {"platforms", "tags", "last_reviewed"}
 
-SECRET_PATTERNS = [
+FORBIDDEN_CONTENT_PATTERNS = [
     ("Private key block", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
     ("GitHub token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b")),
     ("GitHub fine-grained token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}\b")),
@@ -316,7 +316,7 @@ def validate_text_hygiene(
             errors.append(f"{rel}: invalid UTF-8 ({exc})")
             continue
 
-        for label, pattern in SECRET_PATTERNS:
+        for label, pattern in FORBIDDEN_CONTENT_PATTERNS:
             if pattern.search(text):
                 errors.append(f"{rel}: potential secret detected ({label})")
 
