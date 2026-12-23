@@ -113,9 +113,34 @@ BANNED_PS_PATTERNS = [
     ("ConvertFrom-Json -AsHashtable (PS 6+ only)", re.compile(r"-AsHashtable\b")),
 ]
 
+ALLOWED_PLUGIN_KEYS = {
+    "name",
+    "description",
+    "logo",
+    "suggestedPrompts",
+    "displayName",
+    "version",
+    "author",
+    "homepage",
+    "repository",
+    "disabled",
+}
+
+LANGUAGE_ALLOWED_EXTS: dict[str, tuple[str, ...]] = {
+    "powershell": (".ps1",),
+    "bash": (".sh", ".bash"),
+    "zsh": (".zsh",),
+    "python": (".py",),
+    "osquery": (".sql",),
+    "ansible": (".yml", ".yaml"),
+    "go": (".go",),
+}
+SCRIPT_EXTS = {ext for exts in LANGUAGE_ALLOWED_EXTS.values() for ext in exts} | {".bat", ".cmd"}
+
 PS7_SYNTAX_PATTERNS = [
-    ("Pipeline chain && (PS 7+ only)", re.compile(r"""(?<!['"])\s&&\s""")),
-    ("Pipeline chain || (PS 7+ only)", re.compile(r"""(?<!['"])\s\|\|\s""")),
+    ("Pipeline chain && (PS 7+ only)", re.compile(r"\s&&\s")),
+    ("Pipeline chain || (PS 7+ only)", re.compile(r"\s\|\|\s")),
+    ("Ternary operator ? : (PS 7+ only)", re.compile(r"(?<=\S)\s+\?\s+[^;\n]+?\s+:\s+")),
     ("Null-coalescing ?? (PS 7+ only)", re.compile(r"\s\?\?\s")),
     ("Null-coalescing assignment ??= (PS 7+ only)", re.compile(r"\s\?\?=\s")),
     ("Null-conditional ?. (PS 7+ only)", re.compile(r"\?\.\w")),
@@ -132,11 +157,94 @@ REMOVED_PS7_CMDLETS = [
 ]
 
 
-def _check_removed_ps7_cmdlets(path: Path, rel: str, errors: list[str]) -> None:
-    text = path.read_text(encoding="utf-8")
-    for line_no, line in enumerate(text.splitlines(), start=1):
-        if line.lstrip().startswith("#"):
+def _strip_ps_strings_and_comments(text: str) -> str:
+    """Replace PowerShell comments and string bodies while preserving newlines and quote tokens."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        # Block comment <# ... #>
+        if ch == "<" and i + 1 < n and text[i + 1] == "#":
+            out.append("  ")
+            i += 2
+            while i < n:
+                if text[i] == "#" and i + 1 < n and text[i + 1] == ">":
+                    out.append("  ")
+                    i += 2
+                    break
+                out.append("\n" if text[i] == "\n" else " ")
+                i += 1
             continue
+        # Line comment # ...
+        if ch == "#":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        # Here-strings @' ... '@ or @" ... "@
+        if ch == "@" and i + 1 < n and text[i + 1] in ("'", '"'):
+            quote = text[i + 1]
+            j = i + 2
+            while j < n and text[j] in (" ", "\t"):
+                j += 1
+            if j < n and text[j] == "\n":
+                out.append(quote + quote + "\n")
+                i = j + 1
+                while i < n:
+                    if text[i] == quote and i + 1 < n and text[i + 1] == "@":
+                        # Only valid at start of line
+                        if i > 0 and text[i - 1] == "\n":
+                            out.append("  ")
+                            i += 2
+                            break
+                    out.append("\n" if text[i] == "\n" else " ")
+                    i += 1
+                continue
+        # Single-quoted string ('' escapes ')
+        if ch == "'":
+            out.append("'")
+            i += 1
+            while i < n:
+                if text[i] == "'":
+                    if i + 1 < n and text[i + 1] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+            out.append("'")
+            continue
+        # Double-quoted string (`" and "" escape ")
+        if ch == '"':
+            out.append('"')
+            i += 1
+            while i < n:
+                if text[i] == "`" and i + 1 < n:
+                    if text[i + 1] == "\n":
+                        out.append("\n")
+                    i += 2
+                    continue
+                if text[i] == '"':
+                    if i + 1 < n and text[i + 1] == '"':
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+            out.append('"')
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _check_removed_ps7_cmdlets(path: Path, rel: str, errors: list[str]) -> None:
+    stripped = _strip_ps_strings_and_comments(path.read_text(encoding="utf-8"))
+    for line_no, line in enumerate(stripped.splitlines(), start=1):
         for label, pattern in REMOVED_PS7_CMDLETS:
             if pattern.search(line):
                 errors.append(
@@ -200,6 +308,8 @@ def validate_text_hygiene(
             errors.append(f"{rel}: contains UTF-8 BOM (must be BOM-free UTF-8)")
         if b"\r\n" in raw:
             errors.append(f"{rel}: contains CRLF line endings (expected LF)")
+        if b"\r" in raw.replace(b"\r\n", b""):
+            errors.append(f"{rel}: contains bare CR line endings (expected LF)")
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError as exc:
@@ -214,9 +324,8 @@ def validate_text_hygiene(
             for label, pattern in BANNED_PS_PATTERNS:
                 if pattern.search(text):
                     errors.append(f"{rel}: PS 5.1 incompatible API ({label})")
-            for line_no, line in enumerate(text.splitlines(), start=1):
-                if line.lstrip().startswith("#"):
-                    continue
+            stripped_ps = _strip_ps_strings_and_comments(text)
+            for line_no, line in enumerate(stripped_ps.splitlines(), start=1):
                 for label, pattern in PS7_SYNTAX_PATTERNS:
                     if pattern.search(line):
                         errors.append(
@@ -306,14 +415,18 @@ def validate_script_meta(rel: str, data: dict[str, Any], errors: list[str]) -> N
     ):
         errors.append(f"{rel}: 'requires_reboot_possible' must be boolean")
 
-    expected_script_path = rel[: -len(".meta.json")] + ".ps1"
+    lang = data.get("language")
+    allowed_exts = LANGUAGE_ALLOWED_EXTS.get(lang, (".ps1",))
+    stem_rel = rel[: -len(".meta.json")]
     script_path = data.get("script_path")
     if not isinstance(script_path, str) or not (ROOT / script_path).is_file():
         errors.append(f"{rel}: 'script_path' does not exist on disk ({script_path!r})")
-    elif script_path != expected_script_path:
-        errors.append(
-            f"{rel}: 'script_path' ({script_path!r}) must match companion script '{expected_script_path}'"
-        )
+    else:
+        expected_paths = [stem_rel + ext for ext in allowed_exts]
+        if script_path not in expected_paths:
+            errors.append(
+                f"{rel}: 'script_path' ({script_path!r}) must match companion script {' or '.join(repr(p) for p in expected_paths)}"
+            )
 
     variables = data.get("variables")
     if not isinstance(variables, list):
@@ -378,23 +491,34 @@ def validate_script_meta(rel: str, data: dict[str, Any], errors: list[str]) -> N
 
 def validate_scripts_tree(errors: list[str]) -> None:
     scripts_dir = ROOT / "scripts"
-    ps1_files = sorted(scripts_dir.rglob("*.ps1"))
+    script_files = sorted(
+        p
+        for p in scripts_dir.rglob("*")
+        if p.is_file()
+        and not p.name.endswith(".meta.json")
+        and p.suffix.lower() in SCRIPT_EXTS
+    )
     meta_files = sorted(scripts_dir.rglob("*.meta.json"))
     seen_ids: dict[str, str] = {}
 
-    ps1_stems = {p.with_suffix("").relative_to(ROOT).as_posix() for p in ps1_files}
+    script_by_stem: dict[str, list[Path]] = {}
+    for p in script_files:
+        stem = p.with_suffix("").relative_to(ROOT).as_posix()
+        script_by_stem.setdefault(stem, []).append(p)
     meta_stems = {
         (p.parent / p.name[: -len(".meta.json")]).relative_to(ROOT).as_posix()
         for p in meta_files
     }
 
-    for stem in sorted(ps1_stems - meta_stems):
-        errors.append(f"{stem}.ps1: missing companion .meta.json")
-    for stem in sorted(meta_stems - ps1_stems):
-        errors.append(f"{stem}.meta.json: missing companion .ps1")
+    for stem in sorted(set(script_by_stem.keys()) - meta_stems):
+        for p in script_by_stem[stem]:
+            errors.append(f"{p.relative_to(ROOT).as_posix()}: missing companion .meta.json")
+    for stem in sorted(meta_stems - set(script_by_stem.keys())):
+        errors.append(f"{stem}.meta.json: missing companion script")
 
     for meta_path in meta_files:
         rel = meta_path.relative_to(ROOT).as_posix()
+        stem = (meta_path.parent / meta_path.name[: -len(".meta.json")]).relative_to(ROOT).as_posix()
         try:
             data = json.loads(meta_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
@@ -404,12 +528,20 @@ def validate_scripts_tree(errors: list[str]) -> None:
             errors.append(f"{rel}: root JSON value must be an object")
             continue
         validate_script_meta(rel, data, errors)
-        ps_versions = data.get("powershell_versions")
         script_path = data.get("script_path")
+        if stem in script_by_stem and len(script_by_stem[stem]) > 1:
+            for p in script_by_stem[stem]:
+                p_rel = p.relative_to(ROOT).as_posix()
+                if isinstance(script_path, str) and p_rel != script_path:
+                    errors.append(
+                        f"{p_rel}: orphan companion script (metadata points to {script_path!r})"
+                    )
+        ps_versions = data.get("powershell_versions")
         if (
             isinstance(ps_versions, list)
             and "7+" in ps_versions
             and isinstance(script_path, str)
+            and script_path.lower().endswith(".ps1")
             and (ROOT / script_path).is_file()
         ):
             _check_removed_ps7_cmdlets(ROOT / script_path, script_path, errors)
@@ -506,10 +638,22 @@ def validate_blueprints(errors: list[str]) -> None:
 def validate_skills(errors: list[str]) -> None:
     plugin_path = ROOT / "plugin.json"
     if plugin_path.is_file():
-        plugin = json.loads(plugin_path.read_text(encoding="utf-8"))
-        logo = plugin.get("logo")
-        if logo and not (ROOT / logo).is_file():
-            errors.append(f"plugin.json: missing logo asset '{logo}'")
+        try:
+            plugin = json.loads(plugin_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"plugin.json: invalid JSON ({exc})")
+        else:
+            if not isinstance(plugin, dict):
+                errors.append("plugin.json: root JSON value must be an object")
+            else:
+                extra_keys = sorted(set(plugin.keys()) - ALLOWED_PLUGIN_KEYS)
+                if extra_keys:
+                    errors.append(
+                        f"plugin.json: unexpected top-level keys: {', '.join(extra_keys)}"
+                    )
+                logo = plugin.get("logo")
+                if logo and not (ROOT / logo).is_file():
+                    errors.append(f"plugin.json: missing logo asset '{logo}'")
     skills_cfg = ROOT / ".agents" / "skills.json"
     if skills_cfg.is_file():
         cfg = json.loads(skills_cfg.read_text(encoding="utf-8"))
@@ -558,7 +702,7 @@ def _extract_link_path(raw: str) -> str:
 def validate_markdown_links(files: list[Path], errors: list[str]) -> None:
     link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
     ref_def_re = re.compile(r"^\[([^\]]+)\]:\s*(<[^>]+>|\S+)", re.MULTILINE)
-    fence_re = re.compile(r"```[\s\S]*?```")
+    fence_re = re.compile(r"(```+|~~~+)[\s\S]*?\1")
     inline_re = re.compile(r"`[^`\n]+`")
     root_resolved = ROOT.resolve()
     for path in files:
@@ -577,10 +721,12 @@ def validate_markdown_links(files: list[Path], errors: list[str]) -> None:
 
         for raw_target in raw_targets:
             extracted = _extract_link_path(raw_target)
-            if (
-                not extracted
-                or extracted.startswith(("http://", "https://", "mailto:", "#", "file://"))
-            ):
+            if not extracted:
+                continue
+            if extracted.lower().startswith("file://"):
+                errors.append(f"{rel}: forbidden file:// link '{raw_target}'")
+                continue
+            if extracted.startswith(("http://", "https://", "mailto:", "#")):
                 continue
             target_no_anchor = extracted.split("#", 1)[0]
             if not target_no_anchor:
@@ -596,6 +742,10 @@ def validate_markdown_links(files: list[Path], errors: list[str]) -> None:
                 continue
             if not resolved.exists():
                 errors.append(f"{rel}: broken relative link '{raw_target}'")
+
+        stripped_links = ref_def_re.sub("", link_re.sub("", cleaned))
+        for bare_match in re.finditer(r"(?i)\bfile://\S*", stripped_links):
+            errors.append(f"{rel}: forbidden file:// URI '{bare_match.group(0)}'")
 
 
 def validate_catalog(errors: list[str]) -> None:

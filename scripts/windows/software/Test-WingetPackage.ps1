@@ -80,7 +80,22 @@ try {
         $ErrorActionPreference = $prevEap
     }
 
-    $isInstalled = ($wingetExit -eq 0) -and (-not [string]::IsNullOrWhiteSpace($outText))
+    $idPattern = '(?i)(?:^|\s)' + [regex]::Escape($trimmedId) + '(?:\s|$)'
+    $seenSeparator = $false
+    $idMatched = $false
+    foreach ($line in ($outText -split '\r?\n')) {
+        $trimmedLine = $line.Trim()
+        if ($trimmedLine -match '^-{3,}$') {
+            $seenSeparator = $true
+            continue
+        }
+        if ($seenSeparator -and -not [string]::IsNullOrWhiteSpace($trimmedLine) -and ($trimmedLine -match $idPattern)) {
+            $idMatched = $true
+            break
+        }
+    }
+
+    $isInstalled = ($wingetExit -eq 0) -and $idMatched
     $report = [ordered]@{
         timestamp        = (Get-Date).ToUniversalTime().ToString('o')
         hostname         = $env:COMPUTERNAME

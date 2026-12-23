@@ -1,7 +1,7 @@
 {
   "id": "get-persistence-audit",
   "name": "Get Persistence Audit",
-  "description": "Inventories HKLM Run/RunOnce startup entries and enabled non-Microsoft scheduled tasks for security triage.",
+  "description": "Inventories HKLM and loaded HKEY_USERS Run/RunOnce startup entries and enabled non-Microsoft scheduled tasks for security triage.",
   "version": "1.0.0",
   "platform": "windows",
   "language": "powershell",

@@ -41,11 +41,28 @@ try {
 
     $services = @(Get-Service -ErrorAction SilentlyContinue)
     $processes = @(Get-Process -ErrorAction SilentlyContinue)
-    $uninstallPaths = @(
-        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
-    )
-    $apps = @(Get-ItemProperty -Path $uninstallPaths -ErrorAction SilentlyContinue |
+    $uninstallPaths = New-Object System.Collections.Generic.List[string]
+    $uninstallPaths.Add('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*')
+    $uninstallPaths.Add('HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+
+    $userSids = @(Get-ChildItem -LiteralPath 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.PSChildName -ne '.DEFAULT' -and
+            $_.PSChildName -notlike '*_Classes'
+        } |
+        Select-Object -ExpandProperty PSChildName)
+    foreach ($sid in $userSids) {
+        foreach ($subPath in @(
+                "Registry::HKEY_USERS\$sid\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                "Registry::HKEY_USERS\$sid\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+            )) {
+            if (Test-Path -LiteralPath $subPath) {
+                $uninstallPaths.Add("$subPath\*")
+            }
+        }
+    }
+
+    $apps = @(Get-ItemProperty -Path $uninstallPaths.ToArray() -ErrorAction SilentlyContinue |
         Where-Object { $null -ne $_.PSObject.Properties['DisplayName'] -and -not [string]::IsNullOrWhiteSpace($_.DisplayName) } |
         Select-Object -ExpandProperty DisplayName)
 

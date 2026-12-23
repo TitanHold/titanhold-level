@@ -24,7 +24,7 @@ $ErrorActionPreference = 'Stop'
 
 try {
     $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-    $modulePath = Join-Path -Path $repoRoot -ChildPath 'api\LevelRmm\LevelRmm.psd1'
+    $modulePath = [IO.Path]::Combine($repoRoot, 'api', 'LevelRmm', 'LevelRmm.psd1')
     Import-Module -Name $modulePath -Force
 
     Connect-LevelApi

@@ -19,9 +19,51 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+function ConvertTo-SafeCsvRow {
+    param([Parameter(Mandatory = $true)]$InputObject)
+
+    $row = [ordered]@{}
+    foreach ($prop in $InputObject.PSObject.Properties) {
+        $val = $prop.Value
+        $strVal = if ($null -eq $val) {
+            ''
+        }
+        elseif (($val -is [System.Collections.IEnumerable]) -and -not ($val -is [string]) -and -not ($val -is [System.Collections.IDictionary])) {
+            $items = New-Object System.Collections.Generic.List[string]
+            foreach ($entry in @($val)) {
+                if ($null -eq $entry) {
+                    continue
+                }
+                if (($entry -is [string]) -or $entry.GetType().IsPrimitive -or ($entry -is [decimal])) {
+                    $items.Add([string]$entry)
+                }
+                elseif ($null -ne $entry.PSObject.Properties['name'] -and -not [string]::IsNullOrWhiteSpace([string]$entry.name)) {
+                    $items.Add([string]$entry.name)
+                }
+                else {
+                    $items.Add(($entry | ConvertTo-Json -Depth 4 -Compress))
+                }
+            }
+            $items.ToArray() -join ';'
+        }
+        elseif (($val -is [string]) -or $val.GetType().IsPrimitive -or ($val -is [decimal]) -or ($val -is [datetime]) -or ($val -is [datetimeoffset])) {
+            [string]$val
+        }
+        else {
+            $val | ConvertTo-Json -Depth 4 -Compress
+        }
+
+        if ($strVal -match '^[=+\-@\t\r]') {
+            $strVal = "'" + $strVal
+        }
+        $row[$prop.Name] = $strVal
+    }
+    return [pscustomobject]$row
+}
+
 try {
     $repoRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-    Import-Module -Name (Join-Path -Path $repoRoot -ChildPath 'api\LevelRmm\LevelRmm.psd1') -Force
+    Import-Module -Name ([IO.Path]::Combine($repoRoot, 'api', 'LevelRmm', 'LevelRmm.psd1')) -Force
 
     Connect-LevelApi
     $devices = @(Get-LevelDevice)
@@ -35,11 +77,14 @@ try {
         }
         $seenDto = [DateTimeOffset]::MinValue
         if ([DateTimeOffset]::TryParse([string]$seenProp.Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$seenDto) -and $seenDto.UtcDateTime -lt $cutoff) {
+            $tagsProp = $d.PSObject.Properties['tags']
+            $tagList = if ($null -ne $tagsProp -and $null -ne $tagsProp.Value) { @($tagsProp.Value) } else { @() }
             $stale.Add([pscustomobject]@{
                     id           = $d.id
                     hostname     = $d.hostname
                     last_seen_at = $seenDto.UtcDateTime.ToString('o')
                     days_offline = [math]::Round(((Get-Date).ToUniversalTime() - $seenDto.UtcDateTime).TotalDays, 1)
+                    tags         = $tagList
                 })
         }
     }
@@ -59,10 +104,11 @@ try {
     }
     else {
         if ($rows.Count -eq 0) {
-            [IO.File]::WriteAllText($outPath, "id,hostname,last_seen_at,days_offline`n", $utf8NoBom)
+            [IO.File]::WriteAllText($outPath, "id,hostname,last_seen_at,days_offline,tags`n", $utf8NoBom)
         }
         else {
-            $csv = $rows | ConvertTo-Csv -NoTypeInformation
+            $csvRows = @($rows | ForEach-Object { ConvertTo-SafeCsvRow -InputObject $_ })
+            $csv = $csvRows | ConvertTo-Csv -NoTypeInformation
             [IO.File]::WriteAllText($outPath, (($csv -join "`n") + "`n"), $utf8NoBom)
         }
     }

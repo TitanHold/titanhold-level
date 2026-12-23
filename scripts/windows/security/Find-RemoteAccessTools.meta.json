@@ -1,7 +1,7 @@
 {
   "id": "find-remote-access-tools",
   "name": "Find Remote Access Tools",
-  "description": "Scans running services, processes, and Uninstall registry entries for common remote access tools and flags unapproved entries.",
+  "description": "Scans running services, processes, and HKLM/loaded HKEY_USERS Uninstall registry entries for common remote access tools and flags unapproved entries.",
   "version": "1.0.0",
   "platform": "windows",
   "language": "powershell",

@@ -31,9 +31,10 @@ try {
         $types = @($v.KeyProtector | ForEach-Object { [string]$_.KeyProtectorType })
         $hasRecovery = ($types -contains 'RecoveryPassword')
         $isProtected = ([string]$v.ProtectionStatus -eq 'On')
+        $isFullyEncrypted = ([string]$v.VolumeStatus -eq 'FullyEncrypted') -and ($null -ne $v.EncryptionPercentage) -and ([double]$v.EncryptionPercentage -eq 100)
         if ($v.VolumeType -eq 'OperatingSystem') {
             $osVolumeCount++
-            if (-not $isProtected -or -not $hasRecovery) {
+            if (-not $isProtected -or -not $hasRecovery -or -not $isFullyEncrypted) {
                 $allCompliant = $false
             }
         }
@@ -43,6 +44,7 @@ try {
                 protection_status       = [string]$v.ProtectionStatus
                 volume_status           = [string]$v.VolumeStatus
                 encryption_pct          = $v.EncryptionPercentage
+                fully_encrypted         = $isFullyEncrypted
                 protector_types         = $types
                 has_recovery_protector  = $hasRecovery
             })

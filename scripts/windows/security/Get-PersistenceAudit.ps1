@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Audits common Windows persistence locations (HKLM Run/RunOnce keys and non-Microsoft scheduled tasks).
+    Audits common Windows persistence locations (HKLM and loaded HKEY_USERS Run/RunOnce keys, non-Microsoft scheduled tasks).
 .PARAMETER MaxTasks
     Maximum scheduled task entries returned (1..100, default: 30).
 #>
@@ -15,12 +15,32 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 try {
-    $runKeys = @(
-        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run',
-        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce',
-        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run',
-        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce'
-    )
+    $runKeys = New-Object System.Collections.Generic.List[string]
+    foreach ($k in @(
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run',
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce'
+        )) {
+        $runKeys.Add($k)
+    }
+
+    $userSids = @(Get-ChildItem -LiteralPath 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.PSChildName -ne '.DEFAULT' -and
+            $_.PSChildName -notlike '*_Classes'
+        } |
+        Select-Object -ExpandProperty PSChildName)
+    foreach ($sid in $userSids) {
+        foreach ($subKey in @(
+                "Registry::HKEY_USERS\$sid\SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
+                "Registry::HKEY_USERS\$sid\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce",
+                "Registry::HKEY_USERS\$sid\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
+                "Registry::HKEY_USERS\$sid\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce"
+            )) {
+            $runKeys.Add($subKey)
+        }
+    }
 
     $runEntries = New-Object System.Collections.Generic.List[object]
     foreach ($rk in $runKeys) {

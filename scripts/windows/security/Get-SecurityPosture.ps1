@@ -70,13 +70,57 @@ try {
     try {
         $members = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop)
         $localAdmins = [ordered]@{
-            available    = $true
-            member_count = $members.Count
-            principals   = @($members | ForEach-Object { $_.ObjectClass.ToString() + ':' + $_.PrincipalSource.ToString() })
+            available     = $true
+            lookup_method = 'LocalAccounts'
+            member_count  = $members.Count
+            principals    = @($members | ForEach-Object { $_.ObjectClass.ToString() + ':' + $_.PrincipalSource.ToString() })
         }
     }
     catch {
-        $localAdmins = [ordered]@{ available = $false; error = $_.Exception.Message }
+        $primaryErr = $_.Exception.Message
+        try {
+            $adminSidObj = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')
+            $adminGroupName = $adminSidObj.Translate([System.Security.Principal.NTAccount]).Value -replace '^[^\\]+\\', ''
+            $adsiGroup = [ADSI]("WinNT://./$adminGroupName,group")
+            $principals = New-Object System.Collections.Generic.List[string]
+            $unresolvedCount = 0
+
+            foreach ($m in @($adsiGroup.psbase.Invoke('Members'))) {
+                $sidBytes = $m.GetType().InvokeMember('objectSid', 'GetProperty', $null, $m, $null)
+                $sidObj = New-Object System.Security.Principal.SecurityIdentifier($sidBytes, 0)
+                $memberClass = 'Unknown'
+                try {
+                    $memberClass = [string]($m.GetType().InvokeMember('Class', 'GetProperty', $null, $m, $null))
+                }
+                catch {
+                    $null = $_
+                }
+                $principalSource = 'UnresolvedSID'
+                try {
+                    $null = $sidObj.Translate([System.Security.Principal.NTAccount]).Value
+                    $principalSource = 'ADSI'
+                }
+                catch {
+                    $null = $_
+                    $unresolvedCount++
+                }
+                $principals.Add($memberClass + ':' + $principalSource)
+            }
+
+            $localAdmins = [ordered]@{
+                available            = $true
+                lookup_method        = 'ADSI_Fallback'
+                unresolved_sid_count = $unresolvedCount
+                member_count         = $principals.Count
+                principals           = $principals.ToArray()
+            }
+        }
+        catch {
+            $localAdmins = [ordered]@{
+                available = $false
+                error     = "$primaryErr; ADSI fallback failed: $($_.Exception.Message)"
+            }
+        }
     }
 
     $posture = [ordered]@{

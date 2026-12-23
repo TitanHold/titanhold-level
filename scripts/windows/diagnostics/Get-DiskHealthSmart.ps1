@@ -55,16 +55,29 @@ try {
             })
     }
 
+    $diskCount = $rows.Count
+    $status = if ($diskCount -eq 0) {
+        'unknown'
+    }
+    elseif ($hasUnhealthy) {
+        'unhealthy'
+    }
+    else {
+        'healthy'
+    }
+    $isHealthy = ($diskCount -gt 0) -and (-not $hasUnhealthy)
+
     $result = [ordered]@{
         timestamp  = (Get-Date).ToUniversalTime().ToString('o')
         hostname   = $env:COMPUTERNAME
-        disk_count = $rows.Count
-        healthy    = (-not $hasUnhealthy)
+        status     = $status
+        disk_count = $diskCount
+        healthy    = $isHealthy
         disks      = $rows.ToArray()
     }
 
     $result | ConvertTo-Json -Depth 5 -Compress
-    if ($hasUnhealthy) {
+    if (-not $isHealthy) {
         exit 1
     }
     exit 0

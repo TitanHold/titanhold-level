@@ -137,60 +137,119 @@ function Set-PowerSettingIndex {
     return ($acExit -eq 0 -and $dcExit -eq 0)
 }
 
-function Test-ModernStandbyState {
+function Get-PowerRegistryDword {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$Name
+    )
+
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return $null
+    }
+    $item = Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction SilentlyContinue
+    if ($null -ne $item -and $null -ne $item.PSObject.Properties[$Name]) {
+        return [int]$item.$Name
+    }
+    return $null
+}
+
+function Get-AvailableSleepStateLine {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $raw = ((@(& powercfg.exe /a 2>&1 | ForEach-Object { "$_" }) -join "`n"))
+        $lines = @(& powercfg.exe /a 2>&1 | ForEach-Object { "$_" })
+        $exitCode = $LASTEXITCODE
     }
     finally {
         $ErrorActionPreference = $prevEap
     }
 
-    if ($raw -match 'The following sleep states are available on this system:([\s\S]*?)(The following sleep states are not available|$)') {
-        return ($Matches[1] -match 'S0 Low Power Idle')
+    if ($exitCode -ne 0) {
+        return @()
+    }
+
+    # In every Windows locale, the first non-indented line ending in ':' (or fullwidth '\uFF1A')
+    # introduces the available sleep states as indented lines before the next blank line/header.
+    $availableLines = New-Object System.Collections.Generic.List[string]
+    $inAvailableSection = $false
+    foreach ($line in $lines) {
+        $trimmedRight = $line.TrimEnd()
+        if ([string]::IsNullOrEmpty($trimmedRight)) {
+            if ($inAvailableSection -and $availableLines.Count -gt 0) {
+                break
+            }
+            continue
+        }
+        $isHeader = ($line -notmatch '^\s') -and ($trimmedRight -match '[:\uFF1A]$')
+        if ($isHeader) {
+            if ($inAvailableSection) {
+                break
+            }
+            $inAvailableSection = $true
+            continue
+        }
+        if ($inAvailableSection -and ($line -match '^\s')) {
+            $availableLines.Add($line.Trim())
+        }
+    }
+
+    return $availableLines.ToArray()
+}
+
+function Test-ModernStandbyState {
+    $powerCtrlKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power'
+    $platformAoAcOverride = Get-PowerRegistryDword -Path $powerCtrlKey -Name 'PlatformAoAcOverride'
+    if ($platformAoAcOverride -eq 0) {
+        return $false
+    }
+
+    $availableLines = @(Get-AvailableSleepStateLine)
+    foreach ($stateLine in $availableLines) {
+        if ($stateLine -match '\(S0\b|\bS0\b') {
+            return $true
+        }
+    }
+
+    $csEnabled = Get-PowerRegistryDword -Path $powerCtrlKey -Name 'CsEnabled'
+    if ($platformAoAcOverride -eq 1 -or ($null -eq $platformAoAcOverride -and $csEnabled -eq 1)) {
+        return $true
     }
     return $false
 }
 
 function Get-HibernateRegistryState {
-    $hiberBoot = $null
     $powerKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power'
-    if (Test-Path -LiteralPath $powerKey) {
-        $item = Get-ItemProperty -LiteralPath $powerKey -Name 'HiberbootEnabled' -ErrorAction SilentlyContinue
-        if ($null -ne $item -and $null -ne $item.PSObject.Properties['HiberbootEnabled']) {
-            $hiberBoot = [int]$item.HiberbootEnabled
-        }
-    }
-
-    $hiberRegEnabled = $null
     $hiberPowerKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power'
-    if (Test-Path -LiteralPath $hiberPowerKey) {
-        $hiberItem = Get-ItemProperty -LiteralPath $hiberPowerKey -Name 'HibernateEnabled' -ErrorAction SilentlyContinue
-        if ($null -ne $hiberItem -and $null -ne $hiberItem.PSObject.Properties['HibernateEnabled']) {
-            $hiberRegEnabled = [int]$hiberItem.HibernateEnabled
-        }
-    }
+    $hiberBoot = Get-PowerRegistryDword -Path $powerKey -Name 'HiberbootEnabled'
+    $hiberRegEnabled = Get-PowerRegistryDword -Path $hiberPowerKey -Name 'HibernateEnabled'
+    $hiberRegDefault = Get-PowerRegistryDword -Path $hiberPowerKey -Name 'HibernateEnabledDefault'
 
     $hiberFilePresent = Test-Path -LiteralPath (Join-Path -Path $env:SystemDrive -ChildPath 'hiberfil.sys') -PathType Leaf
-    $prevEap = $ErrorActionPreference
-    try {
-        $ErrorActionPreference = 'Continue'
-        Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $raw = ((@(& powercfg.exe /a 2>&1 | ForEach-Object { "$_" }) -join "`n"))
+    $availableLines = @(Get-AvailableSleepStateLine)
+    $s4Listed = $false
+    foreach ($stateLine in $availableLines) {
+        if ($stateLine -match '\(S4\b|\bS4\b') {
+            $s4Listed = $true
+            break
+        }
     }
-    finally {
-        $ErrorActionPreference = $prevEap
-    }
+
     $hiberAvailable = $false
-    if ($raw -match 'The following sleep states are available on this system:([\s\S]*?)(The following sleep states are not available|$)') {
-        $hiberAvailable = ($Matches[1] -match '\bHibernate\b')
+    if ($hiberRegEnabled -eq 1) {
+        $hiberAvailable = $true
+    }
+    elseif ($hiberRegEnabled -eq 0) {
+        $hiberAvailable = $false
+    }
+    elseif ($s4Listed -or ($hiberRegDefault -eq 1 -and $hiberFilePresent)) {
+        $hiberAvailable = $true
     }
 
     return [ordered]@{
         hiberboot_enabled     = $hiberBoot
         hibernate_reg_enabled = $hiberRegEnabled
+        hibernate_reg_default = $hiberRegDefault
         hibernate_available   = $hiberAvailable
         hiberfil_present      = $hiberFilePresent
     }

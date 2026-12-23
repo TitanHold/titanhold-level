@@ -193,6 +193,8 @@ try {
     $targets.Add((Join-Path -Path $env:WINDIR -ChildPath 'Temp'))
 
     $wuaStopped = $false
+    $wuaRestartFailed = $false
+    $wuaRestartError = $null
     $sdDownload = Join-Path -Path $env:WINDIR -ChildPath 'SoftwareDistribution\Download'
     $results = New-Object System.Collections.Generic.List[object]
     $totalReclaimed = [int64]0
@@ -220,21 +222,37 @@ try {
     }
     finally {
         if ($wuaStopped) {
-            Start-Service -Name 'wuauserv' -ErrorAction SilentlyContinue
+            try {
+                Start-Service -Name 'wuauserv' -ErrorAction Stop
+                $wuaCheck = Get-Service -Name 'wuauserv' -ErrorAction Stop
+                $wuaCheck.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running, (New-TimeSpan -Seconds 30))
+            }
+            catch {
+                $wuaRestartFailed = $true
+                $wuaRestartError = $_.Exception.Message
+                Write-Error -Message "Failed to restart wuauserv: $wuaRestartError" -ErrorAction Continue
+            }
         }
     }
 
     $summary = [ordered]@{
-        timestamp       = (Get-Date).ToUniversalTime().ToString('o')
-        hostname        = $env:COMPUTERNAME
-        dry_run         = [bool]$DryRun
-        max_age_days    = $MaxAgeDays
-        matched_mb      = [math]::Round($totalMatched / 1MB, 2)
-        reclaimed_mb    = [math]::Round($totalReclaimed / 1MB, 2)
-        targets         = $results.ToArray()
+        timestamp               = (Get-Date).ToUniversalTime().ToString('o')
+        hostname                = $env:COMPUTERNAME
+        dry_run                 = [bool]$DryRun
+        max_age_days            = $MaxAgeDays
+        matched_mb              = [math]::Round($totalMatched / 1MB, 2)
+        reclaimed_mb            = [math]::Round($totalReclaimed / 1MB, 2)
+        wuauserv_restart_failed = $wuaRestartFailed
+        targets                 = $results.ToArray()
+    }
+    if ($null -ne $wuaRestartError) {
+        $summary['wuauserv_restart_error'] = $wuaRestartError
     }
 
     $summary | ConvertTo-Json -Depth 5 -Compress
+    if ($wuaRestartFailed) {
+        exit 1
+    }
     exit 0
 }
 catch {
