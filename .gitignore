@@ -10,6 +10,9 @@ secrets/
 *.pem
 *.pfx
 
+# Locally fetched vendor OpenAPI spec (not redistributed)
+api/schema/level-v2-rest-api.json
+
 # Generated exports & logs (may contain tenant/device data)
 exports/
 logs/

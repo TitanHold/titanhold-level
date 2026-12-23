@@ -1,6 +1,11 @@
-# Level.io RMM Repository
+# titanhold-level
 
-Private internal operations repository for everything **Level.io RMM**: Windows PowerShell 5.1 & 7+ endpoint scripts, REST API v2 tooling, declarative blueprints, verified knowledge docs, human guides, and Antigravity agent skills.
+> [!WARNING]
+> **Status: Alpha — Active Development, Not Ready for Public Use.** `titanhold-level` is in an early Alpha stage and under active development; APIs, scripts, schemas, and interfaces may change without notice and it is not yet ready for production or public use. Beta builds are planned for Q1 2027.
+
+Dual-use standalone toolkit **and** Antigravity plugin for **Level.io RMM**: Windows PowerShell 5.1 & 7+ endpoint scripts, REST API v2 tooling, declarative blueprints, verified knowledge docs, human guides, and Antigravity agent skills.
+
+Part of the TitanHold.ca infrastructure toolkit family.
 
 > **Git SHA-256**: This repository uses the **SHA-256** Git object format (`64`-character commit IDs; requires Git 2.30+, 2.41+ recommended).
 
@@ -14,9 +19,10 @@ Private internal operations repository for everything **Level.io RMM**: Windows 
 
 ```text
 .
+├── LICENSE                          # MIT License
 ├── AGENTS.md                        # Always-on rules for coding agents
 ├── CONTRIBUTING.md                  # Human-facing mirror of AGENTS.md
-├── THIRD_PARTY_NOTICES.md           # Third-party license attributions & OpenAPI reference
+├── THIRD_PARTY_NOTICES.md           # Third-party license attributions & vendor spec policy
 ├── plugin.json                      # Antigravity plugin manifest (installable as a bundle)
 ├── assets/logo.svg                  # Square plugin icon (transparent background)
 ├── .agents/skills.json              # Exposes top-level skills/ in workspace mode
@@ -27,7 +33,7 @@ Private internal operations repository for everything **Level.io RMM**: Windows 
 ├── docs/                            # Human guides + auto-generated CATALOG.md
 ├── api/
 │   ├── LevelRmm/                    # PowerShell 5.1 & 7+ API v2 module (35 functions) & webhook HMAC
-│   ├── schema/                      # Official OpenAPI v2 JSON reference + Update-OpenApiSpec.ps1
+│   ├── schema/                      # Update-OpenApiSpec.ps1 to fetch Level.io OpenAPI v2 JSON locally (gitignored)
 │   ├── mcp/                         # Evaluation & template config for pbozzay/level-mcp (MIT)
 │   └── examples/                    # 6 runnable CLI scripts (device export, alerts, stale, updates, audit, webhook)
 ├── blueprints/

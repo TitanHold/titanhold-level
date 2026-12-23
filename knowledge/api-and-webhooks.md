@@ -5,7 +5,7 @@ Last verified against official OpenAPI v2 spec (`https://levelapi.readme.io/open
 ## Base URL, Spec & Authentication
 
 - **Base URL**: `https://api.level.io/v2`
-- **Official OpenAPI v2 JSON**: `https://levelapi.readme.io/openapi/level-v2-rest-api.json` (`21` paths, `36` operations; local reference copy at [api/schema/level-v2-rest-api.json](../api/schema/level-v2-rest-api.json)).
+- **Official OpenAPI v2 JSON**: `https://levelapi.readme.io/openapi/level-v2-rest-api.json` (`21` paths, `36` operations; not vendored — fetch a local gitignored copy via [api/schema/Update-OpenApiSpec.ps1](../api/schema/Update-OpenApiSpec.ps1)).
 - **API keys**: Created under **Settings → API keys** (Read-Only or Read-Write permissions).
 - **Authorization header**: Pass the **raw API key** directly — **do not** add a `Bearer ` prefix:
 

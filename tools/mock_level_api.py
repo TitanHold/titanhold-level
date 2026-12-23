@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline loopback mock server implementing Level.io Public REST API v2 (stdlib only).
 
-Implements all 21 OpenAPI v2 paths / 36 operations from api/schema/level-v2-rest-api.json
+Implements all 21 paths / 36 operations of Level.io's REST API v2
 plus /_mock/* control routes for deterministic offline testing. Strictly binds to 127.0.0.1.
 Never stores or exposes raw Authorization header values in request telemetry.
 """

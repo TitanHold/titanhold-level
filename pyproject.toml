@@ -1,9 +1,9 @@
 [project]
 name = "titanhold-level"
 version = "0.1.0"
-description = "Private internal repository for Level.io RMM PowerShell scripts, REST API v2 tooling, blueprints, knowledge base, and Antigravity skills."
+description = "PowerShell 5.1 & 7+ endpoint scripts, REST API v2 module, declarative blueprints, knowledge base, and Antigravity skills for Level.io RMM."
 readme = "README.md"
-license = { text = "Proprietary - Internal Operations" }
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = []
 

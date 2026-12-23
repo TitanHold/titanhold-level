@@ -39,8 +39,8 @@ SOFTWARE.
 - **Referenced in**: [api/mcp/README.md](./api/mcp/README.md)
 - **Status**: Security/architecture evaluation notes and local template configuration only; no source code or packages from `pbozzay/level-mcp` are bundled in this repository.
 
-## 3. Level.io Official OpenAPI v2 Specification
+## 3. Level.io Official OpenAPI v2 Specification (Not Vendored)
 
-- **Local copy**: [api/schema/level-v2-rest-api.json](./api/schema/level-v2-rest-api.json)
-- **Refreshed via**: [api/schema/Update-OpenApiSpec.ps1](./api/schema/Update-OpenApiSpec.ps1)
-- **Notes**: Vendored reference copy of Level.io's published REST API v2 OpenAPI specification (`Level v2 REST API`, version `v2`) used for offline schema reference and validation. Copyright and terms remain with Level.io.
+- **Upstream source**: `https://levelapi.readme.io/openapi/level-v2-rest-api.json`
+- **Local fetch helper**: [api/schema/Update-OpenApiSpec.ps1](./api/schema/Update-OpenApiSpec.ps1) (see [api/schema/README.md](./api/schema/README.md))
+- **Notes**: Level.io's proprietary OpenAPI v2 specification (`Level v2 REST API`, version `v2`) is **not** vendored or redistributed in this repository. Users who want a local schema copy for offline reference or drift checking can fetch it directly from Level.io into gitignored `api/schema/level-v2-rest-api.json` via `Update-OpenApiSpec.ps1`. All trademarks and documentation copyrights remain with Level.io.
