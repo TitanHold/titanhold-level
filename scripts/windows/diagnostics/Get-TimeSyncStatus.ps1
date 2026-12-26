@@ -41,7 +41,9 @@ try {
         try {
             $ErrorActionPreference = 'Continue'
             Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-            $lines = @(& w32tm.exe /query /status 2>&1 | ForEach-Object { "$_" })
+            $sysRoot = if ($env:SystemRoot) { $env:SystemRoot } else { $env:WINDIR }
+            $w32tmExe = Join-Path -Path $sysRoot -ChildPath 'System32\w32tm.exe'
+            $lines = @(& $w32tmExe /query /status 2>&1 | ForEach-Object { "$_" })
             $w32Exit = $LASTEXITCODE
         }
         finally {

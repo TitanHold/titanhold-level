@@ -76,7 +76,9 @@ try {
     try {
         $ErrorActionPreference = 'Continue'
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $dsreg = ((& dsregcmd.exe /status 2>&1 | ForEach-Object { "$_" }) -join "`n")
+        $sysRoot = if ($env:SystemRoot) { $env:SystemRoot } else { $env:WINDIR }
+        $dsregExe = Join-Path -Path $sysRoot -ChildPath 'System32\dsregcmd.exe'
+        $dsreg = ((& $dsregExe /status 2>&1 | ForEach-Object { "$_" }) -join "`n")
         if ($LASTEXITCODE -eq 0) {
             $entraJoined = ($dsreg -match 'AzureAdJoined\s*:\s*YES')
         }

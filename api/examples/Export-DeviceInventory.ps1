@@ -51,7 +51,7 @@ function ConvertTo-SafeCsvRow {
             $val | ConvertTo-Json -Depth 4 -Compress
         }
 
-        if ($strVal -match '^[=+\-@\t\r]') {
+        if ($strVal -match '^[\s]*[=+\-@|]' -or $strVal -match '[\r\n][\s]*[=+\-@|]') {
             $strVal = "'" + $strVal
         }
         $row[$prop.Name] = $strVal
@@ -100,7 +100,24 @@ try {
         }
         else {
             $csvRows = @($devices | ForEach-Object { ConvertTo-SafeCsvRow -InputObject $_ })
-            $csvLines = $csvRows | ConvertTo-Csv -NoTypeInformation
+            $allColumns = New-Object 'System.Collections.Generic.List[string]'
+            $seenColumns = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+            foreach ($r in $csvRows) {
+                foreach ($p in $r.PSObject.Properties) {
+                    if ($seenColumns.Add($p.Name)) {
+                        $allColumns.Add($p.Name)
+                    }
+                }
+            }
+            $normalizedRows = @(foreach ($r in $csvRows) {
+                    $ordered = [ordered]@{}
+                    foreach ($col in $allColumns) {
+                        $prop = $r.PSObject.Properties[$col]
+                        $ordered[$col] = if ($null -ne $prop) { $prop.Value } else { '' }
+                    }
+                    [pscustomobject]$ordered
+                })
+            $csvLines = $normalizedRows | ConvertTo-Csv -NoTypeInformation
             [IO.File]::WriteAllText($OutputPath, ($csvLines -join "`n") + "`n", $utf8NoBom)
         }
     }

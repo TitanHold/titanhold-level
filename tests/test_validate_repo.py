@@ -128,6 +128,43 @@ class TestValidateRepoChecks(unittest.TestCase):
                 validate_repo.validate_skills(errors)
             self.assertTrue(any("invalid JSON" in e for e in errors), errors)
 
+    def test_heli_t5_29_validator_edge_cases(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            (tmp / "skills").mkdir()
+            (tmp / ".agents").mkdir()
+            (tmp / ".agents" / "skills.json").write_text("{broken json", encoding="utf-8", newline="\n")
+            errors: list[str] = []
+            with mock.patch.object(validate_repo, "ROOT", tmp):
+                validate_repo.validate_skills(errors)
+            self.assertTrue(any(".agents/skills.json: invalid JSON" in e for e in errors), errors)
+
+            # Nested quotes inside "$(...)" and banned PS API only in comment must not false-positive
+            ps_ok = tmp / "Nested.ps1"
+            ps_ok.write_text(
+                "\n".join(
+                    [
+                        "# Avoid [Convert]::ToHexString() in PS 5.1",
+                        '$msg = "value=$($obj.Name -replace "foo", "bar")"',
+                        "Write-Output $msg",
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+                newline="\n",
+            )
+            ps_bad = tmp / "RealBad.ps1"
+            ps_bad.write_text(
+                '$msg = "value=$($obj.Name -replace "foo", "bar")"\n$x = $ok ? 1 : 2\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            errors = []
+            with mock.patch.object(validate_repo, "ROOT", tmp):
+                validate_repo.validate_text_hygiene([ps_ok, ps_bad], errors)
+            self.assertFalse(any("Nested.ps1" in e for e in errors), errors)
+            self.assertTrue(any("RealBad.ps1:2:" in e and "Ternary" in e for e in errors), errors)
+
     def test_non_ps1_companion_extensions(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)

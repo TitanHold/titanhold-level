@@ -27,11 +27,13 @@ try {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        $sysRoot = if ($env:SystemRoot) { $env:SystemRoot } else { $env:WINDIR }
+        $powerCfgExe = Join-Path -Path $sysRoot -ChildPath 'System32\powercfg.exe'
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $null = & powercfg.exe /change standby-timeout-ac 0 2>&1
+        $null = & $powerCfgExe /change standby-timeout-ac 0 2>&1
         $standbyExit = $LASTEXITCODE
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $null = & powercfg.exe /change hibernate-timeout-ac 0 2>&1
+        $null = & $powerCfgExe /change hibernate-timeout-ac 0 2>&1
         $hibernateExit = $LASTEXITCODE
     }
     finally {

@@ -49,11 +49,14 @@ try {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
+        $sysRoot = if ($env:SystemRoot) { $env:SystemRoot } else { $env:WINDIR }
+        $dismExe = Join-Path -Path $sysRoot -ChildPath 'System32\dism.exe'
+        $sfcExe = Join-Path -Path $sysRoot -ChildPath 'System32\sfc.exe'
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $dismOut = ((& dism.exe @dismArgs 2>&1 | ForEach-Object { "$_" }) -join "`n").Trim()
+        $dismOut = ((& $dismExe @dismArgs 2>&1 | ForEach-Object { "$_" }) -join "`n").Trim()
         $dismCode = $LASTEXITCODE
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $sfcRaw = & sfc.exe @sfcArgs 2>&1
+        $sfcRaw = & $sfcExe @sfcArgs 2>&1
         $sfcCode = $LASTEXITCODE
         # SFC emits UTF-16LE-style null bytes on some consoles; strip \0 cleanly.
         $sfcOut = (((@($sfcRaw) | ForEach-Object { "$_" }) -join "`n") -replace "`0", '').Trim()

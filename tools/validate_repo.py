@@ -157,6 +157,94 @@ REMOVED_PS7_CMDLETS = [
 ]
 
 
+def _consume_ps_double_quoted(text: str, start: int) -> tuple[str, int]:
+    """Consume a PowerShell double-quoted string starting at index start.
+
+    Handles ``\"`` and ``\"\"`` escapes and arbitrarily nested ``$(...)``
+    subexpressions containing single- or double-quoted strings and comments.
+    """
+    out: list[str] = ['"']
+    i = start + 1
+    n = len(text)
+    subexpr_depth = 0
+    while i < n:
+        ch = text[i]
+        if subexpr_depth > 0:
+            if ch == "<" and i + 1 < n and text[i + 1] == "#":
+                out.append("  ")
+                i += 2
+                while i < n:
+                    if text[i] == "#" and i + 1 < n and text[i + 1] == ">":
+                        out.append("  ")
+                        i += 2
+                        break
+                    out.append("\n" if text[i] == "\n" else " ")
+                    i += 1
+                continue
+            if ch == "#":
+                while i < n and text[i] != "\n":
+                    i += 1
+                continue
+            if ch == "'":
+                out.append("'")
+                i += 1
+                while i < n:
+                    if text[i] == "'":
+                        if i + 1 < n and text[i + 1] == "'":
+                            i += 2
+                            continue
+                        i += 1
+                        break
+                    if text[i] == "\n":
+                        out.append("\n")
+                    i += 1
+                out.append("'")
+                continue
+            if ch == '"':
+                nested, i = _consume_ps_double_quoted(text, i)
+                out.append(nested)
+                continue
+            if ch == "$" and i + 1 < n and text[i + 1] == "(":
+                out.append("$(")
+                subexpr_depth += 1
+                i += 2
+                continue
+            if ch == "(":
+                out.append("(")
+                subexpr_depth += 1
+                i += 1
+                continue
+            if ch == ")":
+                out.append(")")
+                subexpr_depth -= 1
+                i += 1
+                continue
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "$" and i + 1 < n and text[i + 1] == "(":
+            out.append("$(")
+            subexpr_depth = 1
+            i += 2
+            continue
+        if ch == "`" and i + 1 < n:
+            if text[i + 1] == "\n":
+                out.append("\n")
+            i += 2
+            continue
+        if ch == '"':
+            if i + 1 < n and text[i + 1] == '"':
+                i += 2
+                continue
+            i += 1
+            break
+        if ch == "\n":
+            out.append("\n")
+        i += 1
+    out.append('"')
+    return "".join(out), i
+
+
 def _strip_ps_strings_and_comments(text: str) -> str:
     """Replace PowerShell comments and string bodies while preserving newlines and quote tokens."""
     out: list[str] = []
@@ -216,26 +304,10 @@ def _strip_ps_strings_and_comments(text: str) -> str:
                 i += 1
             out.append("'")
             continue
-        # Double-quoted string (`" and "" escape ")
+        # Double-quoted string (`" and "" escape ", nested $(...) subexpressions preserved)
         if ch == '"':
-            out.append('"')
-            i += 1
-            while i < n:
-                if text[i] == "`" and i + 1 < n:
-                    if text[i + 1] == "\n":
-                        out.append("\n")
-                    i += 2
-                    continue
-                if text[i] == '"':
-                    if i + 1 < n and text[i + 1] == '"':
-                        i += 2
-                        continue
-                    i += 1
-                    break
-                if text[i] == "\n":
-                    out.append("\n")
-                i += 1
-            out.append('"')
+            consumed, i = _consume_ps_double_quoted(text, i)
+            out.append(consumed)
             continue
         out.append(ch)
         i += 1
@@ -321,10 +393,10 @@ def validate_text_hygiene(
                 errors.append(f"{rel}: potential secret detected ({label})")
 
         if path.suffix.lower() in {".ps1", ".psm1", ".psd1"}:
-            for label, pattern in BANNED_PS_PATTERNS:
-                if pattern.search(text):
-                    errors.append(f"{rel}: PS 5.1 incompatible API ({label})")
             stripped_ps = _strip_ps_strings_and_comments(text)
+            for label, pattern in BANNED_PS_PATTERNS:
+                if pattern.search(stripped_ps):
+                    errors.append(f"{rel}: PS 5.1 incompatible API ({label})")
             for line_no, line in enumerate(stripped_ps.splitlines(), start=1):
                 for label, pattern in PS7_SYNTAX_PATTERNS:
                     if pattern.search(line):
@@ -656,10 +728,19 @@ def validate_skills(errors: list[str]) -> None:
                     errors.append(f"plugin.json: missing logo asset '{logo}'")
     skills_cfg = ROOT / ".agents" / "skills.json"
     if skills_cfg.is_file():
-        cfg = json.loads(skills_cfg.read_text(encoding="utf-8"))
-        for entry in cfg.get("entries", []):
-            if not (ROOT / entry["path"]).is_dir():
-                errors.append(f".agents/skills.json: missing path '{entry['path']}'")
+        try:
+            cfg = json.loads(skills_cfg.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f".agents/skills.json: invalid JSON ({exc})")
+        else:
+            if not isinstance(cfg, dict):
+                errors.append(".agents/skills.json: root JSON value must be an object")
+            else:
+                for entry in cfg.get("entries", []):
+                    if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+                        errors.append(".agents/skills.json: invalid entry in 'entries'")
+                    elif not (ROOT / entry["path"]).is_dir():
+                        errors.append(f".agents/skills.json: missing path '{entry['path']}'")
 
     skills_dir = ROOT / "skills"
     if not skills_dir.is_dir():
