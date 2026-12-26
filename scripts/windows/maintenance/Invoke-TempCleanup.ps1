@@ -27,6 +27,196 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+if (-not ('TitanHold.SafeFileDelete' -as [type])) {
+    Add-Type -Language CSharp -TypeDefinition @'
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace TitanHold
+{
+    public static class SafeFileDelete
+    {
+        private const uint DELETE_ACCESS = 0x00010000;
+        private const uint FILE_READ_ATTRIBUTES = 0x00000080;
+        private const uint FILE_WRITE_ATTRIBUTES = 0x00000100;
+        private const uint FILE_SHARE_ALL = 0x00000007;
+        private const uint OPEN_EXISTING = 3;
+        private const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
+        private const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
+        private const uint FILE_ATTRIBUTE_READONLY = 0x00000001;
+        private const uint FILE_ATTRIBUTE_DIRECTORY = 0x00000010;
+        private const uint FILE_ATTRIBUTE_NORMAL = 0x00000080;
+        private const uint FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400;
+        private const int FileBasicInfoClass = 0;
+        private const int FileDispositionInfoClass = 4;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FILE_BASIC_INFO
+        {
+            public long CreationTime;
+            public long LastAccessTime;
+            public long LastWriteTime;
+            public long ChangeTime;
+            public uint FileAttributes;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FILE_DISPOSITION_INFO
+        {
+            [MarshalAs(UnmanagedType.U1)]
+            public bool DeleteFile;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern SafeFileHandle CreateFileW(
+            string lpFileName,
+            uint dwDesiredAccess,
+            uint dwShareMode,
+            IntPtr lpSecurityAttributes,
+            uint dwCreationDisposition,
+            uint dwFlagsAndAttributes,
+            IntPtr hTemplateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetFileInformationByHandleEx(
+            SafeFileHandle hFile,
+            int fileInformationClass,
+            out FILE_BASIC_INFO lpFileInformation,
+            uint dwBufferSize);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetFileInformationByHandle(
+            SafeFileHandle hFile,
+            int fileInformationClass,
+            ref FILE_BASIC_INFO lpFileInformation,
+            uint dwBufferSize);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetFileInformationByHandle(
+            SafeFileHandle hFile,
+            int fileInformationClass,
+            ref FILE_DISPOSITION_INFO lpFileInformation,
+            uint dwBufferSize);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern uint GetFinalPathNameByHandleW(
+            SafeFileHandle hFile,
+            StringBuilder lpszFilePath,
+            uint cchFilePath,
+            uint dwFlags);
+
+        private static string NormalizeFinalPath(string path)
+        {
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            {
+                return @"\\" + path.Substring(8);
+            }
+            if (path.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
+            {
+                return path.Substring(4);
+            }
+            return path;
+        }
+
+        private static string GetFinalPath(SafeFileHandle handle)
+        {
+            StringBuilder sb = new StringBuilder(512);
+            uint len = GetFinalPathNameByHandleW(handle, sb, (uint)sb.Capacity, 0);
+            if (len == 0)
+            {
+                return null;
+            }
+            if (len >= (uint)sb.Capacity)
+            {
+                sb = new StringBuilder((int)len + 2);
+                len = GetFinalPathNameByHandleW(handle, sb, (uint)sb.Capacity, 0);
+                if (len == 0 || len >= (uint)sb.Capacity)
+                {
+                    return null;
+                }
+            }
+            return NormalizeFinalPath(sb.ToString(0, (int)len));
+        }
+
+        public static string DeleteFileWithinRoot(string rootDir, string candidatePath)
+        {
+            string normRoot = Path.GetFullPath(rootDir).TrimEnd('\\', '/');
+            if (normRoot.Length == 2 && normRoot[1] == ':')
+            {
+                normRoot = normRoot + "\\";
+            }
+            string rootPrefix = normRoot.EndsWith("\\", StringComparison.Ordinal) ? normRoot : (normRoot + "\\");
+
+            using (SafeFileHandle handle = CreateFileW(
+                candidatePath,
+                DELETE_ACCESS | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES,
+                FILE_SHARE_ALL,
+                IntPtr.Zero,
+                OPEN_EXISTING,
+                FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+                IntPtr.Zero))
+            {
+                if (handle.IsInvalid)
+                {
+                    return "skipped";
+                }
+
+                FILE_BASIC_INFO basicInfo;
+                if (!GetFileInformationByHandleEx(handle, FileBasicInfoClass, out basicInfo, (uint)Marshal.SizeOf(typeof(FILE_BASIC_INFO))))
+                {
+                    return "skipped";
+                }
+                if ((basicInfo.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+                {
+                    return "reparse";
+                }
+                if ((basicInfo.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+                {
+                    return "skipped";
+                }
+
+                string finalPath = GetFinalPath(handle);
+                if (string.IsNullOrEmpty(finalPath) || !finalPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return "reparse";
+                }
+
+                if ((basicInfo.FileAttributes & FILE_ATTRIBUTE_READONLY) != 0)
+                {
+                    uint newAttrs = basicInfo.FileAttributes & ~FILE_ATTRIBUTE_READONLY;
+                    if (newAttrs == 0)
+                    {
+                        newAttrs = FILE_ATTRIBUTE_NORMAL;
+                    }
+                    FILE_BASIC_INFO clearRo = new FILE_BASIC_INFO();
+                    clearRo.FileAttributes = newAttrs;
+                    if (!SetFileInformationByHandle(handle, FileBasicInfoClass, ref clearRo, (uint)Marshal.SizeOf(typeof(FILE_BASIC_INFO))))
+                    {
+                        return "skipped";
+                    }
+                }
+
+                FILE_DISPOSITION_INFO disp = new FILE_DISPOSITION_INFO();
+                disp.DeleteFile = true;
+                if (!SetFileInformationByHandle(handle, FileDispositionInfoClass, ref disp, (uint)Marshal.SizeOf(typeof(FILE_DISPOSITION_INFO))))
+                {
+                    return "skipped";
+                }
+
+                return "deleted";
+            }
+        }
+    }
+}
+'@
+}
+
 function Test-PathHasReparseAncestor {
     param(
         [Parameter(Mandatory = $true)]
@@ -150,9 +340,18 @@ function Clear-TargetDirectory {
                         continue
                     }
                     if ($PSCmdlet.ShouldProcess($file.FullName, 'Remove aged temp file')) {
-                        Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
-                        $stats.files_deleted++
-                        $stats.bytes_reclaimed += $size
+                        $delResult = [TitanHold.SafeFileDelete]::DeleteFileWithinRoot($rootFullPath, $file.FullName)
+                        if ($delResult -eq 'deleted') {
+                            $stats.files_deleted++
+                            $stats.bytes_reclaimed += $size
+                        }
+                        elseif ($delResult -eq 'reparse') {
+                            $stats.reparse_skipped++
+                            $stats.files_skipped++
+                        }
+                        else {
+                            $stats.files_skipped++
+                        }
                     }
                 }
                 catch {

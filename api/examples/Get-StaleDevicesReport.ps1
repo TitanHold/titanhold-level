@@ -53,7 +53,7 @@ function ConvertTo-SafeCsvRow {
             $val | ConvertTo-Json -Depth 4 -Compress
         }
 
-        if ($strVal -match '^[=+\-@\t\r]') {
+        if ($strVal -match '^[\s]*[=+\-@|]' -or $strVal -match '[\r\n][\s]*[=+\-@|]') {
             $strVal = "'" + $strVal
         }
         $row[$prop.Name] = $strVal
@@ -79,9 +79,11 @@ try {
         if ([DateTimeOffset]::TryParse([string]$seenProp.Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$seenDto) -and $seenDto.UtcDateTime -lt $cutoff) {
             $tagsProp = $d.PSObject.Properties['tags']
             $tagList = if ($null -ne $tagsProp -and $null -ne $tagsProp.Value) { @($tagsProp.Value) } else { @() }
+            $idProp = $d.PSObject.Properties['id']
+            $hostProp = $d.PSObject.Properties['hostname']
             $stale.Add([pscustomobject]@{
-                    id           = $d.id
-                    hostname     = $d.hostname
+                    id           = if ($null -ne $idProp) { $idProp.Value } else { $null }
+                    hostname     = if ($null -ne $hostProp) { $hostProp.Value } else { $null }
                     last_seen_at = $seenDto.UtcDateTime.ToString('o')
                     days_offline = [math]::Round(((Get-Date).ToUniversalTime() - $seenDto.UtcDateTime).TotalDays, 1)
                     tags         = $tagList

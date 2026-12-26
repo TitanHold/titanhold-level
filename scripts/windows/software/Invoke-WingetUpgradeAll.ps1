@@ -14,28 +14,28 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Resolve-WingetPath {
-    $cmd = Get-Command -Name 'winget.exe' -ErrorAction SilentlyContinue
-    if ($null -ne $cmd -and (Test-Path -LiteralPath $cmd.Source -PathType Leaf)) {
-        $cmdItem = Get-Item -LiteralPath $cmd.Source -ErrorAction SilentlyContinue
-        if ($null -ne $cmdItem -and $cmdItem.Length -gt 0) {
-            return $cmd.Source
-        }
-    }
-
     $programFilesDir = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
     $windowsAppsRoot = Join-Path -Path $programFilesDir -ChildPath 'WindowsApps'
     if (Test-Path -LiteralPath $windowsAppsRoot -PathType Container) {
+        $rootAttrs = [IO.File]::GetAttributes($windowsAppsRoot)
+        if (($rootAttrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            return $null
+        }
         $preferredPattern = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { '*_arm64__*' } else { '*_x64__*' }
         $allDirs = @(Get-ChildItem -LiteralPath $windowsAppsRoot -Directory -Filter 'Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe' -ErrorAction SilentlyContinue |
+            Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 } |
             Sort-Object -Property LastWriteTime -Descending)
         $preferredDirs = @($allDirs | Where-Object { $_.Name -like $preferredPattern })
         $otherDirs = @($allDirs | Where-Object { $_.Name -notlike $preferredPattern })
         foreach ($dir in @($preferredDirs) + @($otherDirs)) {
             $exe = Join-Path -Path $dir.FullName -ChildPath 'winget.exe'
             if (Test-Path -LiteralPath $exe -PathType Leaf) {
-                $exeItem = Get-Item -LiteralPath $exe -ErrorAction SilentlyContinue
-                if ($null -ne $exeItem -and $exeItem.Length -gt 0) {
-                    return $exe
+                $exeItem = Get-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
+                if ($null -ne $exeItem -and $exeItem.Length -gt 0 -and (($exeItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) {
+                    $sig = Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction SilentlyContinue
+                    if ($null -ne $sig -and $sig.Status -eq 'Valid' -and $null -ne $sig.SignerCertificate -and $sig.SignerCertificate.Subject -match 'CN=Microsoft Corporation\b') {
+                        return $exe
+                    }
                 }
             }
         }

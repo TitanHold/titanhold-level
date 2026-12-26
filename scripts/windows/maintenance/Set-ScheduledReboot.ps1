@@ -60,7 +60,9 @@ try {
     try {
         $ErrorActionPreference = 'Continue'
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $out = ((@(& shutdown.exe @cmdArgs 2>&1 | ForEach-Object { "$_" }) -join ' ').Trim())
+        $sysRoot = if ($env:SystemRoot) { $env:SystemRoot } else { $env:WINDIR }
+        $shutdownExe = Join-Path -Path $sysRoot -ChildPath 'System32\shutdown.exe'
+        $out = ((@(& $shutdownExe @cmdArgs 2>&1 | ForEach-Object { "$_" }) -join ' ').Trim())
         $code = $LASTEXITCODE
     }
     finally {

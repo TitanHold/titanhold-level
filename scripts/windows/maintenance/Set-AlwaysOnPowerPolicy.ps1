@@ -62,6 +62,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$script:SystemRootPath = if ($env:SystemRoot) { $env:SystemRoot } else { $env:WINDIR }
+$script:PowerCfgExe = Join-Path -Path $script:SystemRootPath -ChildPath 'System32\powercfg.exe'
+
 function Get-PowerSettingIndex {
     param(
         [Parameter(Mandatory = $true)][string]$SubgroupGuid,
@@ -72,7 +75,7 @@ function Get-PowerSettingIndex {
     try {
         $ErrorActionPreference = 'Continue'
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $lines = @(& powercfg.exe /qh SCHEME_CURRENT $SubgroupGuid $SettingGuid 2>&1 | ForEach-Object { "$_" })
+        $lines = @(& $script:PowerCfgExe /qh SCHEME_CURRENT $SubgroupGuid $SettingGuid 2>&1 | ForEach-Object { "$_" })
         $exitCode = $LASTEXITCODE
     }
     finally {
@@ -121,12 +124,12 @@ function Set-PowerSettingIndex {
     try {
         $ErrorActionPreference = 'Continue'
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $null = & powercfg.exe /setacvalueindex SCHEME_CURRENT $SubgroupGuid $SettingGuid $Value 2>&1
+        $null = & $script:PowerCfgExe /setacvalueindex SCHEME_CURRENT $SubgroupGuid $SettingGuid $Value 2>&1
         $acExit = $LASTEXITCODE
         $dcExit = 0
         if ($SetDc) {
             Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-            $null = & powercfg.exe /setdcvalueindex SCHEME_CURRENT $SubgroupGuid $SettingGuid $Value 2>&1
+            $null = & $script:PowerCfgExe /setdcvalueindex SCHEME_CURRENT $SubgroupGuid $SettingGuid $Value 2>&1
             $dcExit = $LASTEXITCODE
         }
     }
@@ -158,7 +161,7 @@ function Get-AvailableSleepStateLine {
     try {
         $ErrorActionPreference = 'Continue'
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $lines = @(& powercfg.exe /a 2>&1 | ForEach-Object { "$_" })
+        $lines = @(& $script:PowerCfgExe /a 2>&1 | ForEach-Object { "$_" })
         $exitCode = $LASTEXITCODE
     }
     finally {
@@ -284,7 +287,7 @@ try {
     try {
         $ErrorActionPreference = 'Continue'
         Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-        $activeScheme = ((@(& powercfg.exe /getactivescheme 2>&1 | ForEach-Object { "$_" }) -join ' ').Trim())
+        $activeScheme = ((@(& $script:PowerCfgExe /getactivescheme 2>&1 | ForEach-Object { "$_" }) -join ' ').Trim())
     }
     finally {
         $ErrorActionPreference = $prevEap
@@ -337,7 +340,7 @@ try {
         try {
             $ErrorActionPreference = 'Continue'
             Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-            $null = & powercfg.exe /setactive SCHEME_CURRENT 2>&1
+            $null = & $script:PowerCfgExe /setactive SCHEME_CURRENT 2>&1
             if ($LASTEXITCODE -ne 0) {
                 $applyFailures.Add('powercfg_setactive')
             }
@@ -363,7 +366,7 @@ try {
                 try {
                     $ErrorActionPreference = 'Continue'
                     Set-Variable -Name 'LASTEXITCODE' -Scope Global -Value -1
-                    $null = & powercfg.exe /hibernate off 2>&1
+                    $null = & $script:PowerCfgExe /hibernate off 2>&1
                     if ($LASTEXITCODE -ne 0) {
                         $applyFailures.Add('powercfg_hibernate_off')
                     }
