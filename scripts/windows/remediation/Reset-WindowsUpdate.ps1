@@ -19,6 +19,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Remove-DirectoryNoReparse {
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param([Parameter(Mandatory = $true)][string]$Path)
 
     $rootItem = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
@@ -44,7 +45,9 @@ function Remove-DirectoryNoReparse {
                 $skippedReparse = $true
                 continue
             }
-            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+            if ($PSCmdlet.ShouldProcess($file.FullName, 'Remove previous Windows Update backup file')) {
+                Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+            }
         }
 
         foreach ($child in $current.EnumerateDirectories()) {
@@ -59,7 +62,9 @@ function Remove-DirectoryNoReparse {
     for ($i = $dirsPostOrder.Count - 1; $i -ge 0; $i--) {
         $dir = $dirsPostOrder[$i]
         if (@($dir.EnumerateFileSystemInfos()).Count -eq 0) {
-            Remove-Item -LiteralPath $dir.FullName -Force -ErrorAction Stop
+            if ($PSCmdlet.ShouldProcess($dir.FullName, 'Remove empty previous Windows Update backup directory')) {
+                Remove-Item -LiteralPath $dir.FullName -Force -ErrorAction Stop
+            }
         }
     }
 
@@ -158,7 +163,7 @@ try {
                             $skippedReparse.Add($dir.FullName)
                             continue
                         }
-                        $fullyRemoved = Remove-DirectoryNoReparse -Path $dir.FullName
+                        $fullyRemoved = Remove-DirectoryNoReparse -Path $dir.FullName -Confirm:$false -WhatIf:$false
                         if ($fullyRemoved) {
                             $removedBackups.Add($dir.FullName)
                         }
